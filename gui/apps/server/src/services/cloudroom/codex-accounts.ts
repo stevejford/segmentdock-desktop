@@ -300,7 +300,9 @@ export class CodexAccounts {
       const usage = usageSchema.parse(await response.json());
       const windows = ([["Primary limit", usage.rate_limit?.primary_window], ["Secondary limit", usage.rate_limit?.secondary_window]] as const)
         .flatMap(([fallback, window]) => window ? [{ label: label(window.limit_window_seconds, fallback), usedPercent: window.used_percent, resetsAt: window.reset_at ? window.reset_at < 1e12 ? window.reset_at * 1_000 : window.reset_at : null }] : []);
-      this.usage.set(account.id, { windows, error: null, resetCredits: await resetCredits, at: Date.now() });
+      const measured = { windows, error: null, resetCredits: await resetCredits, at: Date.now() };
+      this.usage.set(account.id, measured);
+      void this.call({ action: "usage", id: account.id, usage: { windows, observedAt: measured.at, resetCredits: measured.resetCredits, resetCreditsError: measured.resetCredits === null } }).catch(() => {});
     } catch (error) {
       this.usage.set(account.id, { windows: previous?.windows ?? [], error: error instanceof Error ? error.message : String(error), resetCredits: await resetCredits, at: Date.now() });
     }
