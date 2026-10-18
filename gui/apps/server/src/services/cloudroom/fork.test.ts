@@ -7,7 +7,7 @@ import type { CloudroomClient } from "./client.js";
 
 vi.mock("./commands.js", () => ({ cloudroom: vi.fn() }));
 
-import { landForkCode } from "./fork.js";
+import { landForkCode, prepareForkWorkspace } from "./fork.js";
 
 it("copies code into empty and existing Git targets while preserving nonempty folders and ancestor repositories", async () => {
   const root = await mkdtemp(join(tmpdir(), "cloud-fork-"));
@@ -29,13 +29,14 @@ it("copies code into empty and existing Git targets while preserving nonempty fo
     git(source, "git add . && git -c user.name=Test -c user.email=test@example.invalid commit -qm snapshot && git update-ref refs/cloudroom/test HEAD && git bundle create ../source.bundle refs/cloudroom/test");
     const snapshot = git(source, "git rev-parse HEAD");
     const bundle = await readFile(join(root, "source.bundle"));
-    const copy = (workspace: string) => landForkCode({
+    const client = (workspace: string) => ({
       sessionWorkspace: async () => ({ path: workspace }),
       runOnVm: async ({ command }: { command: string }, _signal: unknown, bytes?: Uint8Array) => {
         const result = run(root, command, bytes);
         return { code: result.status, stdout: result.stdout.toString("hex"), stderr: result.stderr.toString("hex"), truncated: false };
       },
-    } as unknown as CloudroomClient, { sessionId: "test", transfer: "test", code: Promise.resolve(bundle) });
+    } as unknown as CloudroomClient);
+    const copy = (workspace: string) => landForkCode(client(workspace), { sessionId: "test", transfer: "test", code: Promise.resolve(bundle) });
     for (const existing of [false, true]) {
       const target = join(root, existing ? "existing" : "empty");
       await mkdir(target);
@@ -49,6 +50,15 @@ it("copies code into empty and existing Git targets while preserving nonempty fo
       expect(git(target, "git rev-parse HEAD")).toBe(head);
       expect(git(target, "git diff --name-only")).toBe("project.py");
     }
+    const uploaded = join(root, "ordinary-project-copy");
+    await mkdir(uploaded);
+    await prepareForkWorkspace(client(uploaded), uploaded);
+    await writeFile(join(uploaded, "project.py"), "original\n");
+    await writeFile(join(uploaded, ".env"), "SYNTHETIC_TEST_VALUE=preserved\n");
+    expect(await copy(uploaded)).toBeNull();
+    expect(await readFile(join(uploaded, "project.py"), "utf8")).toBe("copied changes\n");
+    expect(await readFile(join(uploaded, ".env"), "utf8")).toBe("SYNTHETIC_TEST_VALUE=preserved\n");
+    expect(git(uploaded, "git rev-parse HEAD")).toBe(head);
     const nonempty = join(root, "nonempty");
     await mkdir(nonempty);
     await writeFile(join(nonempty, ".keep"), "preserve me\n");

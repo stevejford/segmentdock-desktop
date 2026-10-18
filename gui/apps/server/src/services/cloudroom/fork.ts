@@ -150,9 +150,14 @@ export async function landForkCode(client: CloudroomClient, started: { sessionId
   }
 }
 
+export async function prepareForkWorkspace(client: CloudroomClient, workspace: string): Promise<void> {
+  await vm(client, `cd ${quote(workspace)} && if [ ! -e .git ] && [ ! -L .git ] && ! git rev-parse --git-dir >/dev/null 2>&1 && fork_entries=$(find . -mindepth 1 -maxdepth 1 -printf x -quit) && [ -z "$fork_entries" ]; then git init -q .; fi`);
+}
+
 /** Moves the fork's branch to the source's commit and leaves the source's uncommitted changes uncommitted, unless
  *  the folder already has changes. */
 async function applyForkCode(client: CloudroomClient, workspace: string, id: string, bundle: Buffer): Promise<void> {
+  await prepareForkWorkspace(client, workspace);
   const file = `.cache/cloudroom/${id}.bundle`;
   for (let offset = 0; offset < bundle.length; offset += UPLOAD_PART) {
     const part = new Uint8Array(bundle.subarray(offset, offset + UPLOAD_PART));
@@ -160,7 +165,6 @@ async function applyForkCode(client: CloudroomClient, workspace: string, id: str
     if (result.code !== 0) throw new Error(Buffer.from(result.stderr, "hex").toString().trim() || "The code upload failed.");
   }
   await vm(client, [
-    `cd ${quote(workspace)} && if [ ! -e .git ] && [ ! -L .git ] && ! git rev-parse --git-dir >/dev/null 2>&1 && fork_entries=$(find . -mindepth 1 -maxdepth 1 -printf x -quit) && [ -z "$fork_entries" ]; then git init -q . || { rm -f ~/${file}; exit 1; }; fi`,
     `cd ${quote(workspace)} && [ -e .git ] && git rev-parse --git-dir >/dev/null 2>&1 || { echo 'The project folder has no Git repository.' >&2; rm -f ~/${file}; exit 1; }`,
     // Never reset over work the agent already did here: keep it and say why the code was not copied.
     `if git rev-parse -q --verify HEAD >/dev/null && ! git diff --quiet HEAD; then echo 'The folder already had changes, so they were kept and the code was not copied in' >&2; rm -f ~/${file}; exit 1; fi`,
