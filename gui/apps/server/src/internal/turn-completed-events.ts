@@ -33,6 +33,7 @@ function lifecycleEventForTurnCompletion(
 export function applyTurnCompletedEvent(
   deps: Pick<AppDeps, "db" | "hub" | "logger" | "providerRegistry">,
   payload: Extract<ThreadEvent, { type: "turn/completed" }>,
+  options?: { deferTurnFailed?: boolean },
 ): ApplyTurnCompletedEventResult {
   const thread = getThread(deps.db, payload.threadId);
   if (!thread) {
@@ -51,10 +52,14 @@ export function applyTurnCompletedEvent(
     return { isRootTurnCompletion, nextStatus: null, thread };
   }
 
-  const outcome = applyLoggedThreadLifecycleEvent(deps, {
-    event: lifecycleEventForTurnCompletion(payload.status),
-    threadId: payload.threadId,
-  });
+  const outcome = applyLoggedThreadLifecycleEvent(
+    deps,
+    {
+      event: lifecycleEventForTurnCompletion(payload.status),
+      threadId: payload.threadId,
+    },
+    options,
+  );
   const nextStatus = outcome.applied ? outcome.thread.status : null;
 
   if (nextStatus) {

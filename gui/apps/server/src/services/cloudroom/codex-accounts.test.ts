@@ -168,3 +168,21 @@ it("prefers the account whose supported bonus expires first without consuming it
       .mock.calls.every(([, init]) => !init?.method || init.method === "GET"),
   ).toBe(true);
 });
+
+it("rechecks an unavailable failover after a fresh reset measurement while retaining its previous account", async () => {
+  const t = await setup();
+  const accounts = t.create();
+  await accounts.environment("failed");
+  t.usage.get("b")!.secondary = 100;
+  expect((await accounts.failover("failed", "request"))?.to).toBeNull();
+  const first = vi.mocked(fetch).mock.calls.length;
+  await accounts.failover("failed", "request");
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(first);
+  t.usage.get("b")!.secondary = 12;
+  await new Promise(resolve => setTimeout(resolve, 2));
+  await accounts.request({ action: "automatic", enabled: false });
+  expect((await accounts.failover("failed", "request"))?.to).toBe("b");
+  expect(t.state.selected).toBe("a");
+  await accounts.settleFailover("failed", "request");
+  expect(await t.create().failover("failed", "request")).toBeNull();
+});

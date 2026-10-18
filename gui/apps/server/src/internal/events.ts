@@ -52,6 +52,11 @@ import {
 import { applyLoggedThreadLifecycleEvent } from "../services/threads/lifecycle-outcome.js";
 import { applyTurnCompletedEvent } from "./turn-completed-events.js";
 import {
+  isCodexQuotaFailure,
+  recoverCodexQuotaFailure,
+} from "../services/threads/codex-quota-failover.js";
+import { emitPluginTurnFailed } from "../services/plugins/plugin-thread-events.js";
+import {
   getInactiveSessionLogFields,
   requireAuthenticatedDaemonSession,
 } from "./session-state.js";
@@ -239,7 +244,8 @@ interface QueuedMessageDispatchFollowUp {
 
 type EventEffectFollowUp =
   | ParentTurnNotificationFollowUp
-  | QueuedMessageDispatchFollowUp;
+  | QueuedMessageDispatchFollowUp
+  | { kind: "codex-quota-failover"; threadId: string; notifyParent: boolean };
 
 function isRootTurnStartedEvent(
   event: Extract<HostDaemonEventEnvelope["event"], { type: "turn/started" }>,
@@ -428,10 +434,28 @@ async function applyEventEffects(
         ) {
           continue;
         }
-        const turnCompleted = applyTurnCompletedEvent(deps, {
-          ...event,
-          threadId: entry.threadId,
-        });
+        const quotaFailure =
+          event.status === "failed" &&
+          isCodexQuotaFailure(deps, entry.threadId, turnId);
+        const turnCompleted = applyTurnCompletedEvent(
+          deps,
+          {
+            ...event,
+            threadId: entry.threadId,
+          },
+          { deferTurnFailed: quotaFailure },
+        );
+        if (quotaFailure && turnCompleted.nextStatus === "error") {
+          followUps.push({
+            kind: "codex-quota-failover",
+            threadId: entry.threadId,
+            notifyParent: !hasThreadCommandFailureSystemErrorForTurn(deps, {
+              threadId: entry.threadId,
+              turnId,
+            }),
+          });
+          continue;
+        }
         if (
           turnCompleted.thread &&
           turnCompleted.isRootTurnCompletion &&
@@ -511,6 +535,24 @@ async function executeEventFollowUpBestEffort(
 ): Promise<void> {
   try {
     switch (followUp.kind) {
+      case "codex-quota-failover": {
+        if (await recoverCodexQuotaFailure(deps, followUp.threadId)) return;
+        const thread = getThread(deps.db, followUp.threadId);
+        if (!thread || thread.status !== "error") return;
+        emitPluginTurnFailed(thread.id);
+        if (followUp.notifyParent && isParentNotifiableChildThread(thread)) {
+          await queueChildThreadTurnNotificationBestEffort(deps, {
+            childThread: {
+              id: thread.id,
+              projectId: thread.projectId,
+              title: thread.title,
+            },
+            parentThreadId: thread.parentThreadId!,
+            turnStatus: "failed",
+          });
+        }
+        return;
+      }
       case "parent-turn-notification":
         await queueChildThreadTurnNotificationBestEffort(deps, {
           childThread: {

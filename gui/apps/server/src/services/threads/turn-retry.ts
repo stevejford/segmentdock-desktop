@@ -86,6 +86,7 @@ function requireFailedTurn(
 export interface RetryFailedTurnArgs {
   thread: Thread;
   request: RetryTurnRequest;
+  automatic?: boolean;
 }
 
 const CONTINUE_ACCEPTED_TURN_TEXT = "Please continue.";
@@ -218,6 +219,7 @@ export async function retryFailedTurn(
         ...(request.sendAt === null ? {} : { sendAt: request.sendAt }),
       },
       source: { kind: "inline" },
+      ...(args.automatic ? { automaticRetryOf: failed.request.requestId } : {}),
       queuePayload: {
         kind: "retry",
         retryOfTurnRequestId: originalRequestId,
@@ -229,7 +231,7 @@ export async function retryFailedTurn(
       origin: null,
       originPluginId: null,
       startedOnBehalfOf: null,
-      trigger: "user",
+      trigger: args.automatic ? "auto-dispatch" : "user",
     });
     if (outcome.kind === "dispatched") {
       return {

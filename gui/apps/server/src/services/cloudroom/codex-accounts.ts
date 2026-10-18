@@ -55,16 +55,41 @@ async function postJson(url: string, body: Record<string, string>, form = false)
   });
 }
 
+const failoverSchema = z.object({
+  from: z.string(),
+  to: z.string().nullable(),
+  label: z.string().nullable(),
+  at: z.number(),
+  settled: z.boolean().default(false),
+});
+const affinitySchema = z.object({
+  userId: z.string(),
+  threads: z.record(z.string(), z.string().nullable()),
+  failovers: z.record(z.string(), failoverSchema).default({}),
+});
+export type CodexQuotaSwitch = z.infer<typeof failoverSchema>;
+
 /** Codex accounts live on the website, which alone renews them (ADR 0195). This Mac signs new ones in with OpenAI's
  *  device code, hands their tokens to the website, and keeps only access tokens, in a 0600 file so Local threads keep
  *  working while the website is unreachable. They never reach the renderer. */
 export class CodexAccounts {
   private cached: Cached | null | undefined;
   private loading: Promise<Cached | null> | null = null;
-  private readonly usage = new Map<string, { windows: Window[]; error: string | null; resetCredits: ResetCredits | null; at: number }>();
-  private readonly signIns = new Map<string, { authId: string; userCode: string; expiresAt: number }>();
+  private readonly usage = new Map<
+    string,
+    {
+      windows: Window[];
+      error: string | null;
+      resetCredits: ResetCredits | null;
+      at: number;
+    }
+  >();
+  private readonly signIns = new Map<
+    string,
+    { authId: string; userCode: string; expiresAt: number }
+  >();
 
-  private affinity: { userId: string; threads: Record<string, string | null> } | undefined;
+  private affinity: z.infer<typeof affinitySchema> | undefined;
   private assigning: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -84,12 +109,7 @@ export class CodexAccounts {
     return work;
   }
 
-  private async threadEnvironment(
-    threadId: string,
-    fresh: boolean,
-  ): Promise<HostDaemonContributedEnvEntry[]> {
-    const state = await this.load();
-    if (!state) return [];
+  private async loadAffinity(state: Cached): Promise<void> {
     if (!this.affinity || this.affinity.userId !== state.userId) {
       const saved = await readFile(`${this.path}.threads`, "utf8").catch(
         (error: NodeJS.ErrnoException) => {
@@ -98,89 +118,198 @@ export class CodexAccounts {
         },
       );
       const parsed =
-        saved === null
-          ? null
-          : z
-              .object({
-                userId: z.string(),
-                threads: z.record(z.string(), z.string().nullable()),
-              })
-              .parse(JSON.parse(saved));
+        saved === null ? null : affinitySchema.parse(JSON.parse(saved));
       this.affinity =
         parsed?.userId === state.userId
           ? parsed
-          : { userId: state.userId, threads: {} };
+          : { userId: state.userId, threads: {}, failovers: {} };
     }
-    let id: string | null | undefined = this.affinity.threads[threadId];
-    if (!Object.hasOwn(this.affinity.threads, threadId)) {
+  }
+
+  private async saveAffinity(
+    next: z.infer<typeof affinitySchema>,
+  ): Promise<void> {
+    const temp = `${this.path}.threads.${randomUUID()}.tmp`;
+    await writeFile(temp, JSON.stringify(next), { mode: 0o600 });
+    await rename(temp, `${this.path}.threads`);
+    this.affinity = next;
+  }
+
+  private ranked(state: Cached, exclude?: string, measuredOnly = false) {
+    const now = Date.now();
+    const candidates = state.accounts.filter(
+      (account) =>
+        account.id !== exclude &&
+        (!measuredOnly || account.error === null) &&
+        (account.expiresAt === null || account.expiresAt > now),
+    );
+    const ranked = candidates
+      .map((account) => {
+        const measured = this.usage.get(account.id);
+        const windows =
+          measured &&
+          !measured.error &&
+          now - measured.at < USAGE_MS &&
+          measured.windows.length &&
+          measured.windows.every(
+            (window) => window.resetsAt === null || window.resetsAt > now,
+          )
+            ? measured.windows
+            : null;
+        return {
+          account,
+          bonusCount: measured?.resetCredits?.availableCount ?? 0,
+          bonusExpiry: measured?.resetCredits?.availableCount
+            ? Math.min(
+                ...(measured.resetCredits.credits ?? []).flatMap((credit) =>
+                  credit.isSupportedByPlan &&
+                  credit.resetType === "codexRateLimits" &&
+                  credit.status === "available" &&
+                  credit.expiresAt !== null &&
+                  credit.expiresAt > now
+                    ? [credit.expiresAt]
+                    : [],
+                ),
+              )
+            : Infinity,
+          remaining: windows
+            ? Math.min(...windows.map((window) => 100 - window.usedPercent))
+            : null,
+          resets: windows
+            ? Math.min(
+                ...windows.flatMap((window) =>
+                  window.resetsAt === null ? [] : [window.resetsAt],
+                ),
+              )
+            : Infinity,
+          assigned: Object.values(this.affinity!.threads).filter(
+            (value) => value === account.id,
+          ).length,
+        };
+      })
+      .filter(
+        (candidate) =>
+          (candidate.remaining === null && !measuredOnly) ||
+          (candidate.remaining !== null && candidate.remaining > 0),
+      )
+      .sort(
+        (a, b) =>
+          Number(a.remaining === null) - Number(b.remaining === null) ||
+          a.bonusExpiry - b.bonusExpiry ||
+          (b.remaining ?? -1) - (a.remaining ?? -1) ||
+          b.bonusCount - a.bonusCount ||
+          a.resets - b.resets ||
+          a.assigned - b.assigned,
+      );
+    return ranked;
+  }
+
+  async failover(
+    threadId: string,
+    requestId: string,
+    canSwitch: () => boolean = () => true,
+  ): Promise<CodexQuotaSwitch | null> {
+    const work = this.assigning.then(async () => {
+      const state = await this.load();
+      if (!state || !canSwitch()) return null;
+      await this.loadAffinity(state);
+      const key = JSON.stringify([threadId, requestId]);
+      const prior = this.affinity!.failovers[key];
+      if (prior?.settled) return null;
+      if (prior && prior.to !== null)
+        return this.affinity!.threads[threadId] === prior.to ? prior : null;
+      if (
+        prior && Date.now() - prior.at < USAGE_MS && state.at <= prior.at &&
+        ![...this.usage.values()].some(measured => measured.at > prior.at)
+      ) return prior;
+      const from = this.affinity!.threads[threadId];
+      if (!from) return null;
+      await Promise.all(
+        state.accounts
+          .filter((account) => account.id !== from)
+          .map(async (account) => {
+            this.usage.delete(account.id);
+            await this.measure(account);
+          }),
+      );
+      const chosen = this.ranked(state, from, true)[0]?.account;
+      if (!canSwitch()) return null;
+      const result = {
+        from,
+        to: chosen?.id ?? null,
+        label: chosen?.email ?? chosen?.name ?? null,
+        at: Date.now(),
+        settled: false,
+      };
+      await this.saveAffinity({
+        ...this.affinity!,
+        threads: chosen
+          ? { ...this.affinity!.threads, [threadId]: chosen.id }
+          : this.affinity!.threads,
+        failovers: { ...this.affinity!.failovers, [key]: result },
+      });
+      return result;
+    });
+    this.assigning = work.catch(() => {});
+    return work;
+  }
+
+  async pendingFailovers(): Promise<{ threadId: string; requestId: string }[]> {
+    const state = await this.load();
+    if (!state) return [];
+    await this.loadAffinity(state);
+    return Object.entries(this.affinity!.failovers).flatMap(([key, intent]) => {
+      if (!intent.to || intent.settled) return [];
+      const ids = z.tuple([z.string(), z.string()]).parse(JSON.parse(key));
+      return [{ threadId: ids[0], requestId: ids[1] }];
+    });
+  }
+
+  async settleFailover(threadId: string, requestId: string): Promise<void> {
+    const work = this.assigning.then(async () => {
+      const state = await this.load();
+      if (!state) return;
+      await this.loadAffinity(state);
+      const key = JSON.stringify([threadId, requestId]);
+      const intent = this.affinity!.failovers[key];
+      if (!intent || intent.settled) return;
+      await this.saveAffinity({
+        ...this.affinity!,
+        failovers: {
+          ...this.affinity!.failovers,
+          [key]: { ...intent, settled: true },
+        },
+      });
+    });
+    this.assigning = work.catch(() => {});
+    await work;
+  }
+
+  private async threadEnvironment(
+    threadId: string,
+    fresh: boolean,
+  ): Promise<HostDaemonContributedEnvEntry[]> {
+    const state = await this.load();
+    if (!state) return [];
+    await this.loadAffinity(state);
+    let id: string | null | undefined = this.affinity!.threads[threadId];
+    if (!Object.hasOwn(this.affinity!.threads, threadId)) {
       id = state.selected;
       if (fresh && state.automatic) {
         await Promise.all(
           state.accounts.map((account) => this.measure(account)),
         );
-        const now = Date.now();
-        const candidates = state.accounts.filter(
-          (account) => account.expiresAt === null || account.expiresAt > now,
-        );
-        const ranked = candidates
-          .map((account) => {
-            const measured = this.usage.get(account.id);
-            const windows =
-              measured &&
-              !measured.error &&
-              now - measured.at < USAGE_MS &&
-              measured.windows.length &&
-              measured.windows.every(
-                (window) => window.resetsAt === null || window.resetsAt > now,
-              )
-                ? measured.windows
-                : null;
-            return {
-              account,
-              bonusCount: measured?.resetCredits?.availableCount ?? 0,
-              bonusExpiry: measured?.resetCredits?.availableCount ? Math.min(...(measured.resetCredits.credits ?? []).flatMap(credit => credit.isSupportedByPlan && credit.resetType === "codexRateLimits" && credit.status === "available" && credit.expiresAt !== null && credit.expiresAt > now ? [credit.expiresAt] : [])) : Infinity,
-              remaining: windows
-                ? Math.min(...windows.map((window) => 100 - window.usedPercent))
-                : null,
-              resets: windows
-                ? Math.min(
-                    ...windows.flatMap((window) =>
-                      window.resetsAt === null ? [] : [window.resetsAt],
-                    ),
-                  )
-                : Infinity,
-              assigned: Object.values(this.affinity!.threads).filter(
-                (value) => value === account.id,
-              ).length,
-            };
-          })
-          .filter(
-            (candidate) =>
-              candidate.remaining === null || candidate.remaining > 0,
-          )
-          .sort(
-            (a, b) =>
-              Number(a.remaining === null) - Number(b.remaining === null) ||
-              a.bonusExpiry - b.bonusExpiry ||
-              (b.remaining ?? -1) - (a.remaining ?? -1) ||
-              b.bonusCount - a.bonusCount ||
-              a.resets - b.resets ||
-              a.assigned - b.assigned,
-          );
-        id = ranked[0]?.account.id;
+        id = this.ranked(state)[0]?.account.id;
         if (!id)
           throw new Error(
             "No Codex account has available allowance. Wait for a reset or reconnect an account.",
           );
       }
       const next = {
-        ...this.affinity,
-        threads: { ...this.affinity.threads, [threadId]: id ?? null },
+        ...this.affinity!,
+        threads: { ...this.affinity!.threads, [threadId]: id ?? null },
       };
-      const temp = `${this.path}.threads.${randomUUID()}.tmp`;
-      await writeFile(temp, JSON.stringify(next), { mode: 0o600 });
-      await rename(temp, `${this.path}.threads`);
-      this.affinity = next;
+      await this.saveAffinity(next);
     }
     if (id === null) return [];
     const account = state.accounts.find((each) => each.id === id);

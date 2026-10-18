@@ -6,14 +6,17 @@ import {
 import {
   deleteClaimedQueuedThreadMessageInTransaction,
   getEnvironment,
+  getLastStoredTurnRequestEvent,
   getThread,
   isThreadQueueAutoSendPaused,
   listRunningThreads,
   type ClaimedQueuedThreadMessageRow,
+  type DbQueryConnection,
   type RunningThreadRow,
 } from "@cloudroom/db";
 import {
   promptInputSchema,
+  type ClientTurnRequestId,
   type PromptInput,
   type QueuedMessagePayload,
   type QueuedMessageWaitingOn,
@@ -219,6 +222,7 @@ export type DispatchAttemptSource =
 
 export interface DispatchAttemptArgs {
   thread: Thread;
+  automaticRetryOf?: ClientTurnRequestId;
   payload: SendMessageRequest & { inputGroups?: PromptInput[][] };
   source: DispatchAttemptSource;
   /**
@@ -363,6 +367,7 @@ async function runDispatchAttempt(
     waitingOn: QueuedMessageWaitingOn,
     sendAt: number | null,
   ): DispatchAttemptOutcome => {
+    assertAutomaticRetry(deps.db, args);
     const entry = recordQueuedMessageWait(deps, {
       thread,
       message: queuedMessage,
@@ -602,6 +607,7 @@ async function runDispatchAttempt(
       trigger: args.trigger,
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
       beforeAppendInTransaction: ({ tx }) => {
+        assertAutomaticRetry(tx, args);
         if (getThread(tx, thread.id)?.status !== thread.status) {
           throw new DispatchThreadStatusChangedError();
         }
@@ -629,6 +635,32 @@ async function runDispatchAttempt(
     settleQueueRowDispatched({ row: claimed });
   }
   return { kind: "dispatched" };
+}
+
+function assertAutomaticRetry(
+  db: DbQueryConnection,
+  args: DispatchAttemptArgs,
+): void {
+  if (!args.automaticRetryOf) return;
+  const thread = getThread(db, args.thread.id);
+  const latest = getLastStoredTurnRequestEvent(db, args.thread.id);
+  const request = latest
+    ? (JSON.parse(latest.data) as { requestId?: string })
+    : null;
+  if (
+    thread?.status !== "error" ||
+    thread.archivedAt !== null ||
+    thread.deletedAt !== null ||
+    thread.executionTarget === "cloud" ||
+    request?.requestId !== args.automaticRetryOf ||
+    isThreadQueueAutoSendPaused(db, args.thread.id)
+  ) {
+    throw new ApiError(
+      409,
+      "automatic_retry_cancelled",
+      "Automatic retry was cancelled because the thread changed or was stopped.",
+    );
+  }
 }
 
 class DispatchThreadStatusChangedError extends Error {}

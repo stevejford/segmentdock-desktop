@@ -29,9 +29,10 @@ import { buildThreadStatusChangeMetadata } from "./thread-runtime-display.js";
 function announceTurnFailed(
   args: ApplyThreadLifecycleEventArgs,
   outcome: ApplyThreadLifecycleEventOutcome,
+  deferTurnFailed = false,
 ): void {
   if (!outcome.applied || args.event.type !== "run.failed") return;
-  emitPluginTurnFailed(args.threadId);
+  if (!deferTurnFailed) emitPluginTurnFailed(args.threadId);
   noteTurnFailed(args.threadId);
 }
 
@@ -69,6 +70,7 @@ function logUnappliedThreadLifecycleEvent(
 export function applyLoggedThreadLifecycleEvent(
   deps: ApplyLoggedThreadLifecycleEventDeps,
   args: ApplyThreadLifecycleEventArgs,
+  options?: { deferTurnFailed?: boolean },
 ): ApplyThreadLifecycleEventOutcome {
   const outcome = applyThreadLifecycleEvent(deps.db, args);
   if (outcome.applied) {
@@ -80,7 +82,7 @@ export function applyLoggedThreadLifecycleEvent(
   }
   logUnappliedThreadLifecycleEvent(deps.logger, args, outcome);
   emitPluginThreadLifecycleOutcome(outcome);
-  announceTurnFailed(args, outcome);
+  announceTurnFailed(args, outcome, options?.deferTurnFailed);
   return outcome;
 }
 

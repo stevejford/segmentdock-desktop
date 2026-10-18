@@ -1,3 +1,4 @@
+import { recoverPendingCodexQuotaFailovers } from "./services/threads/codex-quota-failover.js";
 import { cloudroom } from "./services/cloudroom/commands.js";
 import { serve } from "@hono/node-server";
 import { existsSync } from "node:fs";
@@ -240,6 +241,9 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const stopThreadPurpose = installThreadPurpose(sweepDeps);
   await runStartupRecoverySweep(sweepDeps).catch((error) => {
     logger.error({ err: error }, "Startup recovery sweep failed");
+  });
+  await recoverPendingCodexQuotaFailovers(sweepDeps).catch(error => {
+    logger.warn({ err: error }, "Pending Codex account recovery failed");
   });
 
   if (!isLoopbackHostname(serverConfig.BB_SERVER_BIND_HOST)) {

@@ -514,7 +514,7 @@ function AccountsSection({ provider }: { provider: Provider }) {
       ) : null}
       <p className="text-xs text-subtle-foreground">
         {provider === "codex"
-          ? "Each agent keeps its assigned account. Set default turns automatic selection off for new agents."
+          ? "Set default chooses the starting account and turns automatic allocation off for new agents. Local Codex chats can switch to another connected Codex account if their quota runs out. The global default stays unchanged."
           : "All Local and Cloud threads use the account in use."}
       </p>
       {error ? <p className="text-xs text-destructive-text">{error}</p> : null}
