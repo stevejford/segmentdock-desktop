@@ -45,7 +45,7 @@ function track(step: SetupStepId, action: "viewed" | "started" | "done" | "skipp
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, action, detail, agents }),
   }).catch(() => {});
 }
-const LATER = ["Your Cloudroom account", "Claude Code or Codex", "For private repos", "Last step"];
+const LATER = ["Your SegmentDock account", "Claude Code or Codex", "For private repos", "Last step"];
 const PALETTE = {
   "--ob-bg": "#faf7ef", "--ob-rail": "#f2ecde", "--ob-card": "#fffdf7", "--ob-line": "#e2dac6", "--ob-dash": "#c9bfa6",
   "--ob-ink": "#29251e", "--ob-muted": "#7a7263", "--ob-lime": "#bfff00", "--ob-ok": "#4d6b00", "--ob-green": "#17803f",
@@ -154,13 +154,13 @@ function Setup({ locked, close }: { locked: boolean; close: () => void }) {
   if (progress.checking) return null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Set up Cloudroom" style={PALETTE} className="fixed inset-0 z-50 flex flex-col bg-(--ob-bg) text-(--ob-ink) duration-300 animate-in fade-in-0">
+    <div role="dialog" aria-modal="true" aria-label="Set up SegmentDock" style={PALETTE} className="fixed inset-0 z-50 flex flex-col bg-(--ob-bg) text-(--ob-ink) duration-300 animate-in fade-in-0">
       <div className={cn("h-10 shrink-0 border-b border-(--ob-line) bg-(--ob-rail)", MACOS_WINDOW_DRAG_CLASS)} />
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-[300px] shrink-0 flex-col border-r border-(--ob-line) bg-(--ob-rail) px-[22px] pt-7 pb-6">
           <div className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
             <BbLogo className="size-7" />
-            cloudroom
+            SegmentDock
           </div>
           <p className="mt-10 mb-3 ml-3 text-[11px] tracking-[0.14em] text-(--ob-muted) uppercase">Setup</p>
           <ol className="flex flex-col gap-2">
@@ -349,7 +349,7 @@ function AccountStep({ email, signingIn, next }: { email: string | null; signing
   const start = () => { track("account", "started"); signIn.mutate("signIn"); };
   return (
     <>
-      <Heading lead="Sign in to" mark="Cloudroom" />
+      <Heading lead="Sign in to" mark="SegmentDock" />
       {email ? (
         <div className="mt-8 flex items-center gap-5">
           <Cta onClick={next}>Continue <Icon name="ArrowRight" aria-hidden /></Cta>
@@ -362,7 +362,7 @@ function AccountStep({ email, signingIn, next }: { email: string | null; signing
         </div>
       ) : (
         <>
-          <p className="mt-3 text-base text-(--ob-muted)">Use the account you made on cloudroom.dev.</p>
+          <p className="mt-3 text-base text-(--ob-muted)">Use your account on segmentdock.com.</p>
           <div className="mt-8 flex flex-col items-start gap-4">
             <Cta onClick={start}>Sign in with browser <Icon name="ArrowRight" aria-hidden /></Cta>
             <Note>Already signed in there? You come right back.</Note>
@@ -436,10 +436,10 @@ function AgentStep({ progress, next, stamped, left, choices, setChoices }: { pro
         </div>
       ) : <Heading lead="Connect an" mark="agent" />}
       <div className="mt-8 flex flex-col gap-3">
-        <Card on={agents.claude} isDefault={agents.claude && defaultAgent === "claude-code"} logo={<AgentLogo id="claude-code" className="bg-[#f4e4d6]" />} name="Claude Code" detail={claudeLocal.data?.state === "connected" ? "Found on this Mac" : "Uses your Claude plan"}>
+        <Card on={agents.claude} isDefault={agents.claude && defaultAgent === "claude-code"} logo={<AgentLogo id="claude-code" className="bg-[#f4e4d6]" />} name="Claude Code" detail={claudeLocal.data?.state === "connected" ? "Found on this computer" : "Uses your Claude plan"}>
           {action(agents.claude, <span onClickCapture={() => started("claude")}><ClaudeConnectionButton target="cloud" presentation="inline" className={CONNECT} /></span>)}
         </Card>
-        <Card on={agents.codex} isDefault={agents.codex && defaultAgent === "codex"} logo={<AgentLogo id="codex" className="bg-black text-white" />} name="Codex" detail={account.data?.localLogins?.codex ? "Found on this Mac" : "Uses your ChatGPT plan"}>
+        <Card on={agents.codex} isDefault={agents.codex && defaultAgent === "codex"} logo={<AgentLogo id="codex" className="bg-black text-white" />} name="Codex" detail={account.data?.localLogins?.codex ? "Found on this computer" : "Uses your ChatGPT plan"}>
           {action(agents.codex, codexBrowser ? (
             <Note>
               Finish in your browser.{" "}
@@ -508,7 +508,7 @@ function MoreAgents({ agents, picked, pick }: { agents: string[]; picked: string
   if (!shown.length) return null;
   return (
     <div className="mt-3.5 flex flex-wrap items-center gap-1.5 text-[13px]">
-      <span className="mr-1 text-(--ob-muted)">Also on this Mac</span>
+      <span className="mr-1 text-(--ob-muted)">Also on this computer</span>
       {shown.map(({ id, displayName }) => {
         const on = id === picked;
         return (
@@ -592,7 +592,7 @@ function GithubStep({ progress, next }: { progress: ReturnType<typeof useSetupPr
   };
   const detail = connected
     ? "Cloud agents can use your repos."
-    : !account.data?.account ? "Log in first" : offline ? "Cloud unreachable" : !ready ? "Starting your cloud…" : "Not found on this Mac. You'll copy a code, then paste it on github.com.";
+    : !account.data?.account ? "Log in first" : offline ? "Cloud unreachable" : !ready ? "Starting your cloud…" : "Not found on this computer. You'll copy a code, then paste it on github.com.";
   if (code) {
     return (
       <>
@@ -684,7 +684,7 @@ function ProjectStep({ close }: { close: () => void }) {
     quickCreate.openCreateDialog();
   };
   const bringWorkOver = () => {
-    if (!localHostId) return appToast.error("This Mac is not connected yet. Try again in a moment.");
+    if (!localHostId) return appToast.error("This computer is not connected yet. Try again in a moment.");
     track("project", "started", "bb_import");
     importBb.mutate(localHostId, {
       onSuccess: ({ imported }) => appToast.success(`Imported ${imported.length} BB thread${imported.length === 1 ? "" : "s"}`),
@@ -710,7 +710,7 @@ function ProjectStep({ close }: { close: () => void }) {
       </div>
       {recent.length > 0 && (
         <div className="mt-9 max-w-[640px]">
-          <p className="mb-2.5 text-[11.5px] tracking-[0.12em] text-(--ob-muted) uppercase">{empty ? "Recent on this Mac" : "Or open a recent folder"}</p>
+          <p className="mb-2.5 text-[11.5px] tracking-[0.12em] text-(--ob-muted) uppercase">{empty ? "Recent on this computer" : "Or open a recent folder"}</p>
           <ul className="divide-y divide-(--ob-line) border-[1.5px] border-(--ob-ink) bg-(--ob-card)">
             {recent.map((repo) => (
               <li key={repo.path} className="flex items-center gap-4 px-5 py-3.5">
