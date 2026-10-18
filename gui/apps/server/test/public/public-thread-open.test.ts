@@ -1,4 +1,4 @@
-import { getThread } from "@cloudroom/db";
+import { createThread, getThread } from "@cloudroom/db";
 import { threadOpenResponseSchema } from "@cloudroom/server-contract";
 import { describe, expect, it } from "vitest";
 import { readJson } from "../helpers/json.js";
@@ -35,6 +35,62 @@ async function postPaneAction(
 }
 
 describe("public thread open", () => {
+  it("opens a Cloud chat while preserving file, schema, and browser guards", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-cloud-thread-open",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/cloud-thread-open-source",
+      });
+      const thread = createThread(harness.db, harness.deps.hub, {
+        executionTarget: "cloud",
+        projectId: project.id,
+        providerId: "codex",
+        status: "idle",
+      });
+      const socket = createMockHubSocket();
+      harness.deps.hub.registerClient(socket);
+      const before = getThread(harness.db, thread.id);
+
+      const opened = await postOpen(harness, thread.id, {
+        split: "right",
+        file: null,
+      });
+      expect(opened.status).toBe(200);
+      expect(await readJson(opened)).toEqual({ delivered: 1 });
+      expect(socket.messages.map((message) => JSON.parse(message))).toEqual([
+        {
+          type: "thread-open",
+          projectId: project.id,
+          threadId: thread.id,
+          split: "right",
+          file: null,
+        },
+      ]);
+
+      const file = await postOpen(harness, thread.id, {
+        file: { source: "workspace", path: "src/index.ts", lineNumber: null },
+      });
+      expect(file.status).toBe(409);
+      expect(await readJson(file)).toMatchObject({ code: "cloudroom_unsupported" });
+      const invalid = await postOpen(harness, thread.id, {
+        split: "diagonal",
+        file: null,
+      });
+      expect(invalid.status).toBe(400);
+      const browser = await harness.app.request(`/api/v1/threads/${thread.id}/open`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://attacker.invalid" },
+        body: JSON.stringify({ file: null }),
+      });
+      expect(browser.status).toBe(403);
+      expect(socket.messages).toHaveLength(1);
+      expect(getThread(harness.db, thread.id)).toEqual(before);
+    });
+  });
+
   it("broadcasts an open-file signal to connected clients without persisting", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {

@@ -435,16 +435,18 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
     const id = context.req.param("id");
     if (!id) return next();
     const thread = getThread(deps.db, id);
+    const suffix = context.req.path.slice(`/api/v1/threads/${id}`.length);
+    const openChat = context.req.method === "POST" && suffix === "/open" && await context.req.json<unknown>().then((body) => Boolean(body && typeof body === "object" && !Array.isArray(body) && "file" in body && body.file === null), () => false);
     const toLocal = teleportingToLocal(id);
     if (toLocal || teleportBlocked(deps.db, id)) {
       // UI-only writes (tabs, read state, rename) never touch the conversation, so they pass during any Teleport.
-      const suffix = context.req.path.slice(`/api/v1/threads/${id}`.length);
       const rename = context.req.method === "PATCH" && suffix === "" && await context.req.json<unknown>().then((body) => Boolean(body && typeof body === "object" && !Array.isArray(body) && Object.keys(body).join() === "title"), () => false);
-      const uiOnly = rename || ["/read", "/unread", "/tabs"].includes(suffix);
+      const uiOnly = rename || openChat || ["/read", "/unread", "/tabs"].includes(suffix);
       if (toLocal && !uiOnly) return context.json({ message: "Teleport to Local is in progress.", code: "teleport_in_progress" }, 409);
       if (!toLocal && !uiOnly && suffix !== "/archive-all" && !(suffix === "/stop" && teleportProgress(deps.db, id)?.cloudStarted)) return context.json({ message: "Teleport is in progress. Wait for completion, or use Cancel before cloud execution starts.", code: "teleport_in_progress" }, 409);
     }
     if (!thread || !isCloudThread(thread)) return next();
+    if (openChat) return next();
     const path = context.req.path.slice(`/api/v1/threads/${thread.id}`.length);
     if (context.req.method === "PATCH" && path === "") {
       const body = await context.req.json<unknown>();
