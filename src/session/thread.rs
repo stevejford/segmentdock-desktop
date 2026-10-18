@@ -1,7 +1,7 @@
 //! Cloud agents rename or archive their own thread, change its effort, and start, stop and archive child threads in their own sandbox. Each request
 //! is a session record, so the app applies it whenever it next reads the thread, including after it was offline.
 //! A child gets a sandbox of its own by default (ADR 0229). The app starts and reaches it, so Core records the
-//! request and waits briefly for the app's answer; without one, the child starts in this sandbox instead.
+//! request and waits briefly for the app's answer; without one, the request fails without starting a child.
 use super::Manager;
 use crate::preview::Peer;
 use axum::{
@@ -32,11 +32,10 @@ room-cli thread stop CHILD_ID
 room-cli thread archive CHILD_ID";
 const SPAWN_NOTE: &str = "Started in this sandbox and folder. Keep working: Cloudroom sends you a message each time it finishes a turn.";
 const OWN_NOTE: &str = "Started in its own sandbox with a copy of your code (commits and uncommitted changes), on its own branch. It doesn't see your later edits; share work through Git. Use this ID with tell, stop and archive. Keep working: Cloudroom sends you a message each time it finishes a turn.";
-const FALLBACK_NOTE: &str = " The user's Cloudroom app didn't start it in its own sandbox (it's probably closed), so it runs here.";
 const OWN_COMMAND_NOTE: &str =
     "Passed to the user's Cloudroom app, which applies it while it is open.";
 /// How long a spawn waits for the app to start the child in its own sandbox, and how long after a miss spawns
-/// share this sandbox right away, so a closed app costs one wait, not one per child.
+/// fail immediately, so a closed app costs one wait, not one per child.
 const APP_WAIT: Duration = Duration::from_secs(60);
 const APP_MISSED_FOR: Duration = Duration::from_secs(300);
 /// How long a child request's outcome is remembered, so a retried spawn or a repeated app answer gets the same one.
@@ -51,8 +50,8 @@ enum Outcome {
     Waiting(oneshot::Sender<Result<String, String>>),
     /// The app started the child in its own sandbox.
     Started(String, Instant),
-    /// The app did not answer in time (or the agent gave up): the child runs here, and a late start is cancelled.
-    Here(Instant),
+    /// The app did not answer in time (or the agent gave up): a late start is cancelled.
+    Unconfirmed(Instant),
 }
 pub(crate) type Failure = (StatusCode, Json<Value>);
 
@@ -292,11 +291,26 @@ async fn spawn(
             "request_id must be 1-64 ASCII letters, digits, underscores or hyphens",
         ));
     }
-    let mut note = SPAWN_NOTE.to_owned();
+    dispatch_spawn(&m, &parent, &key, input, harness, APP_WAIT).await
+}
+
+async fn dispatch_spawn(
+    m: &Arc<Manager>,
+    parent: &str,
+    key: &str,
+    input: SpawnBody,
+    harness: Option<crate::runtime::Kind>,
+    wait: Duration,
+) -> Result<Json<Value>, Failure> {
     if !input.shared {
-        match own_sandbox_child(&m, &parent, &key, &input).await? {
+        match own_sandbox_child(m, parent, key, &input, wait).await? {
             Some(thread) => return Ok(Json(json!({"id":thread,"note":OWN_NOTE}))),
-            None => note.push_str(FALLBACK_NOTE),
+            None => {
+                return Err(fail(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The app did not confirm a separate sandbox. No child was started here. Open Cloudroom and retry.",
+                ));
+            }
         }
     }
     let spawn = super::Spawn {
@@ -307,21 +321,22 @@ async fn spawn(
         prompt: input.prompt,
     };
     let (id, receipt) = m
-        .spawn_child(&parent, &key, spawn)
+        .spawn_child(parent, key, spawn)
         .await
         .map_err(session_failure)?;
     Ok(Json(
-        json!({"id":id,"harness":receipt.input["harness"],"model":receipt.model,"note":note}),
+        json!({"id":id,"harness":receipt.input["harness"],"model":receipt.model,"note":SPAWN_NOTE}),
     ))
 }
 
 /// Asks the app to start the child in a sandbox of its own with a copy of this thread's code, and waits for
-/// its answer. None means no answer: the app is closed or too old, so the child starts in this sandbox.
+/// its answer. None means no answer: the app may be closed or too old; no local child is started.
 async fn own_sandbox_child(
     m: &Manager,
     parent: &str,
     key: &str,
     input: &SpawnBody,
+    wait: Duration,
 ) -> Result<Option<String>, Failure> {
     let id = format!("own_{key}");
     let slot = format!("{parent}/{id}");
@@ -329,12 +344,12 @@ async fn own_sandbox_child(
     {
         let mut children = CHILDREN.lock().unwrap();
         children.retain(|_, outcome| match outcome {
-            Outcome::Started(_, at) | Outcome::Here(at) => at.elapsed() < OUTCOME_KEPT,
+            Outcome::Started(_, at) | Outcome::Unconfirmed(at) => at.elapsed() < OUTCOME_KEPT,
             Outcome::Waiting(_) => true,
         });
         match children.get(&slot) {
             Some(Outcome::Started(thread, _)) => return Ok(Some(thread.clone())),
-            Some(Outcome::Here(_)) => return Ok(None),
+            Some(Outcome::Unconfirmed(_)) => return Ok(None),
             Some(Outcome::Waiting(_)) => {
                 return Err(fail(
                     StatusCode::CONFLICT,
@@ -358,7 +373,7 @@ async fn own_sandbox_child(
         fn drop(&mut self) {
             let mut children = CHILDREN.lock().unwrap();
             if let Some(outcome @ Outcome::Waiting(_)) = children.get_mut(&self.0) {
-                *outcome = Outcome::Here(Instant::now());
+                *outcome = Outcome::Unconfirmed(Instant::now());
             }
         }
     }
@@ -375,7 +390,7 @@ async fn own_sandbox_child(
         }
     }
     let _ = record(m, parent, "child_request", data)?;
-    let answer = tokio::time::timeout(APP_WAIT, answer).await;
+    let answer = tokio::time::timeout(wait, answer).await;
     match answer {
         Ok(Ok(Ok(thread))) => {
             *APP_MISSED.lock().unwrap() = None;
@@ -384,7 +399,7 @@ async fn own_sandbox_child(
         Ok(Ok(Err(error))) => Err(fail(
             StatusCode::CONFLICT,
             &format!(
-                "The child could not start in its own sandbox: {error}. Retry, or add --shared-sandbox to start it here."
+                "The child could not start in its own sandbox: {error}. No child was started here. Check the app and retry."
             ),
         )),
         // No answer in time: decide under the lock, since the app may be answering right now.
@@ -393,7 +408,7 @@ async fn own_sandbox_child(
             match children.get_mut(&slot) {
                 Some(Outcome::Started(thread, _)) => Ok(Some(thread.clone())),
                 Some(outcome) => {
-                    *outcome = Outcome::Here(Instant::now());
+                    *outcome = Outcome::Unconfirmed(Instant::now());
                     *APP_MISSED.lock().unwrap() = Some(Instant::now());
                     Ok(None)
                 }
@@ -404,7 +419,7 @@ async fn own_sandbox_child(
 }
 
 /// The app started the requested child, or says why it could not. A request that already ended the other way
-/// (the child runs in the parent's sandbox) or is unknown is refused, so the app cancels its child.
+/// without confirmation or is unknown is refused, so the app cancels its child.
 async fn answer_child(
     Path((session, id)): Path<(String, String)>,
     Json(input): Json<ChildAnswer>,
@@ -437,7 +452,7 @@ async fn answer_child(
             } else {
                 Err(fail(
                     StatusCode::CONFLICT,
-                    "This child request already ended: the child runs in the parent's sandbox",
+                    "This child request already ended without confirming this child",
                 ))
             }
         }
@@ -676,6 +691,209 @@ async fn spawn_cli(words: &[&str]) -> io::Result<i32> {
     let answer = crate::mac::request(crate::mac::SOCKET, "POST", "/children", Some(body)).await?;
     println!("{answer}");
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use std::{fs, path::PathBuf, time::SystemTime};
+
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn fixture() -> (Directory, Arc<Manager>) {
+        let dir = Directory(std::env::temp_dir().join(format!(
+            "cloudroom-own-child-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )));
+        let m = Manager::open(Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            token: String::new(),
+            state_dir: dir.0.join("state"),
+            repository: dir.0.clone(),
+            api_url: None,
+            store: "fixture".into(),
+            instance: None,
+            account_home: dir.0.clone(),
+            default_harness: crate::runtime::Kind::Codex,
+            harnesses: Default::default(),
+            storage: None,
+            rpc_timeout: Duration::from_secs(1),
+            diagnostic_upload: Duration::from_secs(1),
+        })
+        .unwrap();
+        m.note("parent", "state", json!({"state":"idle"})).unwrap();
+        (dir, m)
+    }
+
+    fn input(shared: bool) -> SpawnBody {
+        serde_json::from_value(json!({"prompt":"Check the code", "shared":shared})).unwrap()
+    }
+
+    fn start(
+        m: &Arc<Manager>,
+        key: &'static str,
+    ) -> tokio::task::JoinHandle<Result<Json<Value>, Failure>> {
+        let m = m.clone();
+        tokio::spawn(async move {
+            dispatch_spawn(
+                &m,
+                "parent",
+                key,
+                input(false),
+                None,
+                Duration::from_secs(5),
+            )
+            .await
+        })
+    }
+
+    async fn answer(key: &str, thread: Option<&str>) -> Result<(StatusCode, Json<Value>), Failure> {
+        answer_child(
+            Path(("parent".into(), format!("own_{key}"))),
+            Json(ChildAnswer {
+                thread: thread.map(str::to_owned),
+                error: thread.is_none().then(|| "resource limit".into()),
+            }),
+        )
+        .await
+    }
+
+    async fn recorded(changed: &mut tokio::sync::watch::Receiver<u64>) {
+        tokio::time::timeout(Duration::from_secs(5), changed.changed())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn own_child_never_falls_back_and_fences_late_answers() {
+        let (_dir, m) = fixture();
+        CHILDREN.lock().unwrap().clear();
+        *APP_MISSED.lock().unwrap() = None;
+
+        let error = dispatch_spawn(
+            &m,
+            "parent",
+            "timeout",
+            input(false),
+            None,
+            Duration::from_millis(1),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(
+            error.1.0["error"]
+                .as_str()
+                .unwrap()
+                .contains("No child was started here")
+        );
+        assert_eq!(
+            answer("timeout", Some("thr_late")).await.unwrap_err().0,
+            StatusCode::CONFLICT
+        );
+
+        let sequence = m.local.lock().unwrap().sessions["parent"].last_sequence;
+        for key in ["timeout", "cached_miss"] {
+            assert_eq!(
+                dispatch_spawn(&m, "parent", key, input(false), None, APP_WAIT)
+                    .await
+                    .unwrap_err()
+                    .0,
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        }
+        assert_eq!(
+            m.local.lock().unwrap().sessions["parent"].last_sequence,
+            sequence
+        );
+
+        *APP_MISSED.lock().unwrap() = None;
+        let mut changed = m.subscribe();
+        let cancelled = start(&m, "cancelled");
+        recorded(&mut changed).await;
+        cancelled.abort();
+        assert!(cancelled.await.unwrap_err().is_cancelled());
+        assert_eq!(
+            answer("cancelled", Some("thr_cancelled"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            dispatch_spawn(&m, "parent", "cancelled", input(false), None, APP_WAIT)
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+
+        let mut changed = m.subscribe();
+        let rejected = start(&m, "rejected");
+        recorded(&mut changed).await;
+        assert_eq!(
+            answer("rejected", None).await.unwrap().0,
+            StatusCode::ACCEPTED
+        );
+        let error = rejected.await.unwrap().unwrap_err();
+        assert_eq!(error.0, StatusCode::CONFLICT);
+        assert!(
+            !error.1.0["error"]
+                .as_str()
+                .unwrap()
+                .contains("--shared-sandbox")
+        );
+
+        let mut changed = m.subscribe();
+        let accepted = start(&m, "accepted");
+        recorded(&mut changed).await;
+        assert_eq!(
+            answer("accepted", Some("thr_isolated")).await.unwrap().0,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(accepted.await.unwrap().unwrap().0["id"], "thr_isolated");
+        assert_eq!(
+            answer("accepted", Some("thr_isolated")).await.unwrap().0,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            dispatch_spawn(&m, "parent", "accepted", input(false), None, APP_WAIT)
+                .await
+                .unwrap()
+                .0["id"],
+            "thr_isolated"
+        );
+        assert_eq!(
+            answer("accepted", Some("thr_duplicate"))
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+
+        // The explicit shared path still reaches local dispatch; no harness is configured in this fixture.
+        let shared = dispatch_spawn(&m, "parent", "shared", input(true), None, APP_WAIT)
+            .await
+            .unwrap_err();
+        assert_eq!(shared.0, StatusCode::CONFLICT);
+        assert_eq!(shared.1.0["error"], "harness is not configured");
+        let local = m.local.lock().unwrap();
+        assert_eq!(local.sessions.len(), 1);
+        assert!(local.sessions["parent"].receipts.is_empty());
+        CHILDREN.lock().unwrap().clear();
+        *APP_MISSED.lock().unwrap() = None;
+    }
 }
 
 /// The same `room-cli thread ... --self` forms local threads use. `--json` is accepted and
