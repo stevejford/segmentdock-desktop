@@ -1809,7 +1809,14 @@ class CloudroomService {
     this.timer.unref();
     const epoch = this.epoch;
     void this.savedConnection().then(async (saved) => {
-      if (!saved?.token || this.stopped || epoch !== this.epoch) return;
+      if (!saved || this.stopped || epoch !== this.epoch) return;
+      if (!saved.token) {
+        const capabilities = saved.sandboxToken && saved.account ? await this.savedCapabilities() : null;
+        if (!capabilities || this.stopped || epoch !== this.epoch) return;
+        await this.rememberCapabilities(capabilities, true);
+        await this.ensurePreviews(capabilities);
+        return;
+      }
       const capabilities = capabilitiesSchema.parse(await (await this.client()).capabilities());
       if (this.stopped || epoch !== this.epoch) return;
       this.lastCapabilities = capabilities;
