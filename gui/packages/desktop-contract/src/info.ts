@@ -32,6 +32,7 @@ const bbDesktopComputersSchema = z.object({
 
 export const bbDesktopInfoSchema = z.object({
   autoUpdateEnabled: z.boolean().optional(),
+  updatesEnabled: z.boolean().optional(),
   computers: bbDesktopComputersSchema.optional(),
   downloadState: bbDesktopDownloadStateSchema.optional(),
   installNeedsPassword: z.boolean().optional(),

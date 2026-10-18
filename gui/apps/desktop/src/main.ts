@@ -491,6 +491,7 @@ function getCurrentDesktopInfo(): BbDesktopInfo | null {
   }
   return {
     ...info,
+    updatesEnabled: process.env.BB_DESKTOP_AUTO_UPDATE !== "0",
     computers: describeComputers(),
     serverDaemonLogsAvailable: shouldEnableServerDaemonLogsMenu(),
   };

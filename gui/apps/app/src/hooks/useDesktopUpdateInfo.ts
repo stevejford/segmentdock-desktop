@@ -36,7 +36,10 @@ export function useDesktopUpdateInfo(): DesktopUpdateInfo {
   const latestQuery = useQuery({
     queryKey: LATEST_DESKTOP_RELEASE_QUERY_KEY,
     queryFn: ({ signal }) => fetchLatestDesktopVersion(signal),
-    enabled: desktopApi !== null,
+    enabled:
+      desktopApi !== null &&
+      desktopInfo !== null &&
+      desktopInfo.updatesEnabled !== false,
     refetchInterval: 15 * 60 * 1000,
     retry: false,
     staleTime: 15 * 60 * 1000,
@@ -66,6 +69,21 @@ export function useDesktopUpdateInfo(): DesktopUpdateInfo {
       unsubscribe();
     };
   }, []);
+
+  if (desktopInfo?.updatesEnabled === false) {
+    return {
+      desktopApi,
+      desktopInfo: {
+        ...desktopInfo,
+        downloadState: "idle",
+        latestVersion: null,
+        pendingVersion: null,
+        updateAvailable: false,
+        updateDownloaded: false,
+      },
+      isDesktop: desktopApi !== null,
+    };
+  }
 
   const latest = releaseNumber(latestQuery.data);
   const info =
