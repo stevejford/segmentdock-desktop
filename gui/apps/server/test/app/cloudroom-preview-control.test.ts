@@ -71,7 +71,7 @@ finally:
 });
 
 it.each(["", `/_core/${"a".repeat(64)}`])(
-  "routes preview upgrades through the Core base path %s",
+  "uses bearer-routed preview upgrades with Core base path %s",
   (prefix) => {
     const result = spawnSync(
       "python3",
@@ -93,7 +93,7 @@ class Edge(BaseHTTPRequestHandler):
         pass
     def do_GET(self):
         seen.append((self.path, self.headers.get('User-Agent'), self.headers.get('Authorization'), self.headers.get('X-Cloudroom-Token'), self.headers.get('Upgrade')))
-        if self.path != prefix + '/v1/previews/5173/tunnel?device=fixture':
+        if self.path != '/v1/previews/5173/tunnel?device=fixture':
             self.send_error(404)
             return
         self.connection.sendall(b'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\npreview-bytes')
@@ -115,7 +115,7 @@ try:
         assert data == b'preview-bytes'
     finally:
         remote.close()
-    assert seen == [(prefix + '/v1/previews/5173/tunnel?device=fixture', 'Cloudroom/107', 'Bearer fixture', 'fixture', 'websocket')]
+    assert seen == [('/v1/previews/5173/tunnel?device=fixture', 'Cloudroom/107', 'Bearer fixture', 'fixture', 'websocket')]
 finally:
     server.shutdown()
     server.server_close()
