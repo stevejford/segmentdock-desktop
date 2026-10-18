@@ -363,7 +363,7 @@ export function toThreadResponseFromThread(
       listActiveBackgroundTaskCountsByThreadIds(deps.db, {
         threadIds: [args.thread.id],
       })[0]?.activeBackgroundAgentCount ?? 0,
-    canSpawnChild: args.thread.executionTarget !== "cloud" && canThreadSpawnChild(deps, { thread: args.thread }),
+    canSpawnChild: canThreadSpawnChild(deps, { thread: args.thread }),
     queuedMessageCount: args.thread.executionTarget === "cloud"
       ? cloudQueuedPrompts(deps.db, args.thread.id).length
       : listQueuedThreadMessageCountsByThreadIds(deps.db, {

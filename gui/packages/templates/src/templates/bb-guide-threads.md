@@ -59,7 +59,10 @@ Spawning:
   room-cli cloud status --json for core/harness support for steering,
   attachments, compaction, message editing, queue changes, and fast service tier.
   --base-branch BRANCH starts it from that pushed GitHub branch. Native
-  environment options, worktrees, scheduling, and forks remain unsupported.
+  environment options, worktrees and thread scheduling remain unsupported.
+  Cloud forks depend on the connected Core. A Cloud parent can launch a child in
+  its own separate sandbox, with a copy of the parent's code, and receive results.
+  Children can delegate further within the hierarchy and shared resource limits.
   A Local parent's Cloud child gets its own sandbox and reports back like a Local
   child. It starts from GitHub, so push work it needs first.
   An idle status does not prove a queued message completed; verify its output.

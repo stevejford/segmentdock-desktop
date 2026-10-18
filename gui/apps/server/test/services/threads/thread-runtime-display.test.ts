@@ -34,6 +34,7 @@ import type {
 import { DAEMON_ACTIVE_WORK_DISCONNECT_GRACE_MS } from "../../../src/constants.js";
 import {
   resolveThreadRuntimeState,
+  toThreadResponseFromThread,
   toThreadListEntryResponses,
 } from "../../../src/services/threads/thread-runtime-display.js";
 import { NotificationHub } from "../../../src/ws/hub.js";
@@ -241,6 +242,22 @@ function createThreadListEntry(
 }
 
 describe("thread runtime display", () => {
+  it("advertises cloud child delegation within the same hierarchy limit as local threads", () => {
+    const { db, hostId, hub } = setup();
+    const { project } = createProject(db, noopNotifier, {
+      name: "Cloud delegation",
+      source: { hostId, path: "/tmp/cloud-delegation-display", type: "local_path" },
+    });
+    let parentThreadId: string | null = null;
+    for (let depth = 1; depth <= 4; depth++) {
+      const thread = createThread(db, noopNotifier, {
+        executionTarget: "cloud", projectId: project.id, providerId: "codex", parentThreadId,
+      });
+      expect(toThreadResponseFromThread({ db, hub }, { thread }).canSpawnChild).toBe(depth < 4);
+      parentThreadId = thread.id;
+    }
+  });
+
   it("keeps active threads active while the host daemon websocket is registered", () => {
     const { db, hostId, hub } = setup();
     const now = 1_000;

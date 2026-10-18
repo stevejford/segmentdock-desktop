@@ -22,8 +22,8 @@ export type ProjectCopyJob = { threadId: string; workspace: string; key: string;
 const exec = promisify(execFile);
 // A stalled piece counts as dropped, so the retry sends it again.
 const PIECE_TIMEOUT = 120_000;
-const MAX_FILE = 50 * 1024 * 1024;
-const MAX_TOTAL = 1024 * 1024 * 1024;
+export const MAX_FILE = 50 * 1024 * 1024;
+export const MAX_TOTAL = 1024 * 1024 * 1024;
 // About 10-20 seconds on a home connection.
 const SMALL_PROJECT = 50 * 1024 * 1024;
 export const SKIPPED = new Set(["node_modules", ".git", ".venv", "venv", ".next", ".turbo", ".cache", "__pycache__", "target", "dist", "build", ".DS_Store"]);

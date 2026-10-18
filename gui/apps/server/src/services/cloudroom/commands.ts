@@ -1943,7 +1943,13 @@ class CloudroomService {
             finish(failure ?? missing);
           });
         };
-        if (copy) this.copy(client, copy, landed, firstSent);
+        if (copy) {
+          if (started.code) void started.code.then(snapshot => {
+            if (snapshot && !(snapshot instanceof Error) && !Buffer.isBuffer(snapshot)) landed();
+            else this.copy(client, copy, landed, firstSent);
+          }, () => landed("The source thread's code could not be copied."));
+          else this.copy(client, copy, landed, firstSent);
+        }
         else if (started.code) landed();
         else if (sandbox) void this.ensureBranch(threadId, true);
       }
