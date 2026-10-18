@@ -109,8 +109,26 @@ For the packaged app, prefer `bb-app config`, `bb-app env`, and launcher flags
 over shell variables. The environment remains the internal and deployment
 substrate, and source-development commands still load `.env` files.
 
-`CLOUDROOM_CONNECT_URL` points the server at another Cloudroom Connect relay
-than `https://cloudroom.run`, for development.
+`CLOUDROOM_CONNECT_URL` sets the Cloudroom Connect relay origin. The original
+`https://www.cloudroom.dev` website defaults to `https://cloudroom.run`.
+When `CLOUDROOM_WEBSITE_URL` selects an independent website, set an explicit
+relay operated for that website before enabling Connect:
+
+```sh
+CLOUDROOM_WEBSITE_URL=https://segmentdock.com
+CLOUDROOM_CONNECT_URL=https://connect.example.test
+```
+
+The relay must be an HTTPS origin without user information, a path, query or
+fragment. Loopback HTTP with an explicit port is allowed for local development.
+The saved pairing must belong to the configured website. Independent website
+grants are rejected before registration if the relay is missing or points to
+`cloudroom.run` or one of its subdomains.
+
+This configuration does not deploy a relay. SegmentDock's independent phone and
+remote-access relay is not implemented or verified yet. Its registration,
+pairing, revocation and tunnel routes must be provided before phone access can
+work; the retained Connect UI alone does not supply them.
 
 After `bb-app config` writes `~/.bb/config.json` or `bb-app env` writes
 `~/.bb/env.json`, it asks the running local server to reload. If bb is not
