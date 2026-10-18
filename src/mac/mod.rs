@@ -482,6 +482,7 @@ pub async fn listen(manager: &Arc<Manager>) -> io::Result<()> {
         .route("/status", get(local_status))
         .merge(crate::secrets::agent_routes())
         .merge(crate::session::thread::agent_routes())
+        .merge(crate::session::provider::agent_routes())
         .merge(crate::session::report::agent_routes())
         .merge(crate::session::automation::agent_routes())
         .merge(crate::computer_use::agent_routes())

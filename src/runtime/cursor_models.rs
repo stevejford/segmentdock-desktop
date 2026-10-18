@@ -98,6 +98,7 @@ pub(crate) fn models<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Model> {
         .into_iter()
         .map(|(model, levels)| Model {
             model,
+            hidden: false,
             reasoning_levels: levels
                 .keys()
                 .map(|index| LEVELS[*index].to_owned())

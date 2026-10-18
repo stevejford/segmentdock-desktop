@@ -54,6 +54,11 @@ pub(super) async fn models(handle: &Handle) -> io::Result<Vec<super::Model>> {
             models.push(super::Model {
                 model: model.into(),
                 reasoning_levels,
+                hidden: match entry.get("hidden") {
+                    Some(Value::Bool(hidden)) => *hidden,
+                    None => false,
+                    _ => return Err(io::Error::other("invalid model visibility")),
+                },
             });
         }
         let next = page["nextCursor"].clone();

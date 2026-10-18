@@ -63,6 +63,8 @@ impl Kind {
 pub struct Model {
     pub model: String,
     pub reasoning_levels: Vec<String>,
+    #[serde(skip_serializing)]
+    pub(crate) hidden: bool,
 }
 
 /// Effort levels the catalog allows for `model`, or `None` when the model is not offered.

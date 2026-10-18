@@ -319,7 +319,7 @@ impl Previews {
         });
         Ok(
             json!({"port":port,"generation":entry.generation,"state":if ready.is_some() {"ready"} else if error.is_some() {"error"} else {"pending"},
-            "url":url,"message":error.map(String::as_str).unwrap_or(if ready.is_some() {"Preview connected"} else {"Waiting for the paired Mac; check again with room-cli preview status"})}),
+            "url":url,"message":error.map(String::as_str).unwrap_or(if ready.is_some() {"Preview connected"} else {"Waiting for the paired computer; check again with room-cli preview status"})}),
         )
     }
     pub fn list(&self) -> Result<Value> {
@@ -359,7 +359,7 @@ impl Previews {
         if !saved.devices.contains_key(&device.device) {
             if !saved.devices.is_empty() {
                 return Err(conflict(
-                    "Previews are paired with another Mac; disconnect its previews first",
+                    "Previews are paired with another computer; disconnect its previews first",
                 ));
             }
             let mut next = saved.clone();

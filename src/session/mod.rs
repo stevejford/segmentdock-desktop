@@ -9,6 +9,7 @@ mod catalog;
 mod guard;
 pub(crate) mod history;
 mod prompt;
+pub mod provider;
 pub mod report;
 mod sleep;
 mod state;
