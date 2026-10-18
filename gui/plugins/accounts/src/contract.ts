@@ -20,6 +20,24 @@ export const accountViewSchema = z.object({
   email: z.string().nullable(),
   plan: z.string().nullable(),
   inUse: z.boolean(),
+  automatic: z.boolean().optional(),
+  resetCredits: z
+    .object({
+      availableCount: z.number(),
+      credits: z
+        .array(
+          z.object({
+            resetType: z.enum(["codexRateLimits", "unknown"]),
+            status: z.enum(["available", "redeeming", "redeemed", "unknown"]),
+            grantedAt: z.number(),
+            expiresAt: z.number().nullable(),
+            isSupportedByPlan: z.boolean(),
+          }),
+        )
+        .nullable(),
+    })
+    .nullable()
+    .optional(),
   limitedUntil: z.number().nullable(),
   error: z.string().nullable(),
   windows: z.array(usageWindowSchema),
@@ -42,6 +60,7 @@ export const accountsRpcContract = defineRpcContract({
     output: z.array(accountViewSchema),
   },
   "accounts.use": { input: target, output: ok },
+  "codex.automatic": { input: z.object({ enabled: z.boolean() }), output: ok },
   "accounts.move": {
     input: target.extend({ direction: z.enum(["up", "down"]) }),
     output: ok,

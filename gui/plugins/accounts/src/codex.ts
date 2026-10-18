@@ -6,6 +6,7 @@ import { jwtClaims } from "./tokens.js";
 
 export const codexListSchema = z.object({
   signedIn: z.boolean(),
+  automatic: z.boolean().default(false),
   accounts: z.array(
     z.object({
       id: z.string(),
@@ -13,6 +14,28 @@ export const codexListSchema = z.object({
       email: z.string().nullable(),
       plan: z.string().nullable(),
       inUse: z.boolean(),
+      resetCredits: z
+        .object({
+          availableCount: z.number(),
+          credits: z
+            .array(
+              z.object({
+                resetType: z.enum(["codexRateLimits", "unknown"]),
+                status: z.enum([
+                  "available",
+                  "redeeming",
+                  "redeemed",
+                  "unknown",
+                ]),
+                grantedAt: z.number(),
+                expiresAt: z.number().nullable(),
+                isSupportedByPlan: z.boolean(),
+              }),
+            )
+            .nullable(),
+        })
+        .nullable()
+        .optional(),
       error: z.string().nullable(),
       windows: z.array(
         z.object({

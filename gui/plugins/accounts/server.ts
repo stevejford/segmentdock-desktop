@@ -97,7 +97,11 @@ export default async function plugin(bb: BbPluginApi) {
     .record(z.string(), z.number())
     .catch({})
     .parse(await kv.get("limits:v1"));
-  let inCloud = z.string().nullable().catch(null).parse(await kv.get("cloud:v1"));
+  let inCloud = z
+    .string()
+    .nullable()
+    .catch(null)
+    .parse(await kv.get("cloud:v1"));
   const usage = new Map<string, Usage>();
   const threadAccount = new Map<string, string>();
   const claudeLogin = new ClaudeLogin();
@@ -264,9 +268,7 @@ export default async function plugin(bb: BbPluginApi) {
   };
   // Codex accounts live on the website (ADR 0195). "This Mac" is the Mac's own `~/.codex` login and stays selectable:
   // Cloud then uses the copy of it the app uploads, as before.
-  const codexView = async (
-    result?: unknown,
-  ): Promise<AccountView[]> => {
+  const codexView = async (result?: unknown): Promise<AccountView[]> => {
     const list = codexListSchema.parse(
       result ?? (await bb.sdk.cloudroom.codexAccounts({ action: "list" })),
     );
@@ -280,6 +282,7 @@ export default async function plugin(bb: BbPluginApi) {
         email: await localCodexEmail(),
         plan: null,
         inUse: !selected,
+        automatic: list.automatic,
         limitedUntil: limitedUntil("codex", LOCAL),
         error: null,
         windows: [],
@@ -287,6 +290,7 @@ export default async function plugin(bb: BbPluginApi) {
       },
       ...list.accounts.map((account) => ({
         ...account,
+        automatic: list.automatic,
         limitedUntil: limitedUntil("codex", account.id),
         needsSignIn: false,
       })),
@@ -315,6 +319,10 @@ export default async function plugin(bb: BbPluginApi) {
     {
       "accounts.list": ({ provider }) =>
         provider === "codex" ? codexView() : claudeView(),
+      "codex.automatic": async ({ enabled }) => {
+        await codex({ action: "automatic", enabled });
+        return null;
+      },
       "accounts.use": async ({ provider, id }) => {
         delete limits[`${provider}:${id}`];
         if (provider === "codex") {

@@ -90,7 +90,13 @@ function AccountTile({
     account.email ?? (local ? "This Mac" : `Account ${index + 1}`);
   const name = account.name ?? fallback;
   const detail = [
-    account.inUse ? "In use" : "Not in use",
+    account.automatic
+      ? local
+        ? "Terminal login"
+        : "Available to agents"
+      : account.inUse
+        ? "Default account"
+        : "Not selected",
     local && account.email ? "This Mac" : null,
     account.name ? account.email : null,
     account.plan,
@@ -100,6 +106,16 @@ function AccountTile({
   const status = account.limitedUntil
     ? `Limit hit · resets in ${until(account.limitedUntil)}`
     : account.error;
+  const bonusExpiry = Math.min(
+    ...(account.resetCredits?.credits ?? []).flatMap((credit) =>
+      credit.isSupportedByPlan &&
+      credit.status === "available" &&
+      credit.resetType === "codexRateLimits" &&
+      credit.expiresAt !== null
+        ? [credit.expiresAt]
+        : [],
+    ),
+  );
   return (
     <div
       className={cn(
@@ -172,23 +188,67 @@ function AccountTile({
         </div>
       ) : null}
       <div className="mt-auto space-y-1.5 pt-4">
-        {account.windows.slice(0, 2).map((window) => (
-          <div
-            key={window.label}
-            className="flex items-center gap-2 text-xs tabular-nums text-subtle-foreground"
-          >
-            <span className="w-5">{windowLabel(window.label)}</span>
-            <span className="h-[3px] flex-1 bg-border">
-              <span
-                className="block h-full bg-muted-foreground"
-                style={{ width: `${Math.min(100, window.usedPercent)}%` }}
-              />
-            </span>
-            <span className="w-8 text-right">
-              {Math.round(window.usedPercent)}%
-            </span>
-          </div>
-        ))}
+        {!local ? (
+          <p className="text-xs text-foreground">
+            {account.resetCredits
+              ? `${account.resetCredits.availableCount} bonus reset${account.resetCredits.availableCount === 1 ? "" : "s"}`
+              : "Bonus resets unavailable"}
+            {Number.isFinite(bonusExpiry)
+              ? ` · expires ${new Date(bonusExpiry).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+              : account.resetCredits && account.resetCredits.availableCount > 0
+                ? " · expiry unavailable"
+                : ""}
+          </p>
+        ) : null}
+        {account.windows.slice(0, 2).map((window) => {
+          const remaining = Math.max(
+            0,
+            Math.min(100, 100 - window.usedPercent),
+          );
+          return (
+            <div
+              key={window.label}
+              className="space-y-1 text-xs tabular-nums text-subtle-foreground"
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-5">{windowLabel(window.label)}</span>
+                <span
+                  className="h-[3px] flex-1 bg-border"
+                  role="progressbar"
+                  aria-label={`${window.label} remaining allowance`}
+                  aria-valuenow={remaining}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <span
+                    className="block h-full bg-primary"
+                    style={{ width: `${remaining}%` }}
+                  />
+                </span>
+                <span className="w-14 text-right">
+                  {Math.round(remaining)}% left
+                </span>
+              </div>
+              {window.resetsAt !== null ? (
+                <p title={new Date(window.resetsAt).toLocaleString()}>
+                  {window.resetsAt > Date.now()
+                    ? `Resets in ${until(window.resetsAt)}`
+                    : "Reset reached · refresh usage"}{" "}
+                  ·{" "}
+                  {new Date(window.resetsAt).toLocaleString([], {
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+        {!local && account.windows.length === 0 ? (
+          <p className="text-xs text-subtle-foreground">Usage unavailable</p>
+        ) : null}
         {account.inUse ? null : (
           <Button
             variant="outline"
@@ -196,7 +256,7 @@ function AccountTile({
             className="mt-1.5"
             onClick={onUse}
           >
-            Use
+            Set default
           </Button>
         )}
       </div>
@@ -335,6 +395,7 @@ function AccountsSection({ provider }: { provider: Provider }) {
   const [accounts, setAccounts] = useState<AccountView[] | null>(null);
   const [adding, setAdding] = useState<"new" | "mac" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [, setMinute] = useState(0);
   const load = useCallback(() => {
     rpc
       .call("accounts.list", { provider })
@@ -342,6 +403,12 @@ function AccountsSection({ provider }: { provider: Provider }) {
   }, [provider, rpc]);
   useEffect(load, [load]);
   useRealtime(ACCOUNTS_CHANGED, load);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setMinute((value) => value + 1);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const run = async (work: () => Promise<unknown>) => {
     setError(null);
@@ -367,6 +434,29 @@ function AccountsSection({ provider }: { provider: Provider }) {
           <Icon name="Plus" /> Add
         </Button>
       </div>
+      {provider === "codex" ? (
+        <label className="flex items-start gap-2 text-sm text-foreground">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={accounts?.some((account) => account.automatic) ?? false}
+            disabled={accounts === null}
+            onChange={(event) =>
+              void run(() =>
+                rpc.call("codex.automatic", { enabled: event.target.checked }),
+              )
+            }
+          />
+          <span>
+            Choose accounts automatically
+            <span className="mt-1 block text-xs text-subtle-foreground">
+              New agents first use accounts with bonus resets expiring soonest,
+              then the most remaining allowance. Existing agents keep their
+              account.
+            </span>
+          </span>
+        </label>
+      ) : null}
       {accounts === null ? (
         <p className="py-2.5 text-xs text-muted-foreground">Loading…</p>
       ) : (
@@ -423,7 +513,9 @@ function AccountsSection({ provider }: { provider: Provider }) {
         </div>
       ) : null}
       <p className="text-xs text-subtle-foreground">
-        All Local and Cloud threads use the account in use.
+        {provider === "codex"
+          ? "Each agent keeps its assigned account. Set default turns automatic selection off for new agents."
+          : "All Local and Cloud threads use the account in use."}
       </p>
       {error ? <p className="text-xs text-destructive-text">{error}</p> : null}
     </section>

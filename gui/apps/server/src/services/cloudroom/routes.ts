@@ -361,6 +361,7 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
       z.object({ action: z.enum(["list", "start"]) }).strict(),
       z.object({ action: z.literal("poll"), sessionId: id }).strict(),
       z.object({ action: z.literal("use"), id: id.nullable() }).strict(),
+      z.object({ action: z.literal("automatic"), enabled: z.boolean() }).strict(),
       z.object({ action: z.literal("remove"), id }).strict(),
       z.object({ action: z.literal("rename"), id, name: z.string().max(60) }).strict(),
       z.object({ action: z.literal("move"), id, direction: z.enum(["up", "down"]) }).strict(),

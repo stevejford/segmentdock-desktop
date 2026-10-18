@@ -3,7 +3,12 @@ import {
   resolveHostEnvironment,
   mergeHostAndProviderEnvironment,
 } from "../hosts/host-environment.js";
-import { getAppSettings, getEnvironment, getHost, getProject } from "@cloudroom/db";
+import {
+  getAppSettings,
+  getEnvironment,
+  getHost,
+  getProject,
+} from "@cloudroom/db";
 import type {
   DynamicTool,
   InstructionMode,
@@ -19,6 +24,7 @@ import { cloudroom } from "../cloudroom/commands.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { throwEnvironmentNotReady } from "../lib/lifecycle-api-errors.js";
 import { requireLiveThreadStoragePath } from "./thread-storage.js";
+import { getLastProviderThreadId } from "./thread-events.js";
 import {
   listPluginAgentTools,
   listPluginInstructionContributions,
@@ -200,7 +206,10 @@ export async function resolveThreadRuntimeCommandConfig(
         providerId: args.thread.providerId,
       }),
       ...(args.thread.providerId === "codex"
-        ? await cloudroom(deps).codexAccounts.environment()
+        ? await cloudroom(deps).codexAccounts.environment(
+            args.thread.id,
+            !getLastProviderThreadId(deps, args.thread.id),
+          )
         : []),
     ],
     await resolvePluginProviderEnv({

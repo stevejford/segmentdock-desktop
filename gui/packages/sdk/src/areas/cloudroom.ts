@@ -157,12 +157,13 @@ export type CodexAccountsInput =
   | { action: "list" | "start" }
   | { action: "poll"; sessionId: string }
   | { action: "use"; id: string | null }
+  | { action: "automatic"; enabled: boolean }
   | { action: "remove"; id: string }
   | { action: "rename"; id: string; name: string }
   | { action: "move"; id: string; direction: "up" | "down" };
-export interface CodexAccountView { id: string; name: string | null; email: string | null; plan: string | null; inUse: boolean; error: string | null; windows: { label: string; usedPercent: number; resetsAt: number | null }[] }
+export interface CodexAccountView { id: string; name: string | null; email: string | null; plan: string | null; inUse: boolean; error: string | null; windows: { label: string; usedPercent: number; resetsAt: number | null }[]; resetCredits?: { availableCount: number; credits: { resetType: "codexRateLimits" | "unknown"; status: "available" | "redeeming" | "redeemed" | "unknown"; grantedAt: number; expiresAt: number | null; isSupportedByPlan: boolean }[] | null } | null }
 export type CodexAccountsResult =
-  | { signedIn: boolean; accounts: CodexAccountView[] }
+  | { signedIn: boolean; automatic?: boolean; accounts: CodexAccountView[] }
   | { sessionId: string; verificationUri: string; userCode: string; expiresAt: number }
   | { status: "pending" | "complete" | "error"; message: string | null };
 
