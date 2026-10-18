@@ -452,7 +452,19 @@ describe("desktop auto-update service", () => {
     expect(updater.autoDownload).toBeNull();
   });
 
-  it("allows the dev-mode auto-update override", () => {
+  it("respects an explicit packaged opt-out while preserving packaged and dev defaults", () => {
+    expect(
+      shouldEnableDesktopAutoUpdate({
+        env: { BB_DESKTOP_AUTO_UPDATE: "0" },
+        isPackaged: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldEnableDesktopAutoUpdate({
+        env: {},
+        isPackaged: true,
+      }),
+    ).toBe(true);
     expect(
       shouldEnableDesktopAutoUpdate({
         env: { BB_DESKTOP_AUTO_UPDATE: "1" },
