@@ -69,3 +69,71 @@ finally:
   );
   expect(result.status, result.stderr).toBe(0);
 });
+
+it.each(["", `/_core/${"a".repeat(64)}`])(
+  "routes preview upgrades through the Core base path %s",
+  (prefix) => {
+    const result = spawnSync(
+      "python3",
+      [
+        "-B",
+        "-c",
+        String.raw`
+import importlib.util, sys, threading, types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+spec = importlib.util.spec_from_file_location('preview', sys.argv[1])
+preview = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(preview)
+prefix = sys.argv[2]
+seen = []
+
+class Edge(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+    def do_GET(self):
+        seen.append((self.path, self.headers.get('User-Agent'), self.headers.get('Authorization'), self.headers.get('X-Cloudroom-Token'), self.headers.get('Upgrade')))
+        if self.path != prefix + '/v1/previews/5173/tunnel?device=fixture':
+            self.send_error(404)
+            return
+        self.connection.sendall(b'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\npreview-bytes')
+
+server = ThreadingHTTPServer(('127.0.0.1', 0), Edge)
+thread = threading.Thread(target=server.serve_forever, daemon=True)
+thread.start()
+try:
+    relay = preview.Relay.__new__(preview.Relay)
+    relay.core = types.SimpleNamespace(url='http://127.0.0.1:' + str(server.server_port) + prefix + '/', headers={'Authorization': 'Bearer fixture', 'X-Cloudroom-Token': 'fixture'})
+    relay.port, relay.device = 5173, 'fixture'
+    remote, data = relay.connect('websocket')
+    try:
+        while len(data) < len(b'preview-bytes'):
+            remote.settimeout(2)
+            chunk = remote.recv(4096)
+            assert chunk, 'Preview tunnel dropped bytes'
+            data += chunk
+        assert data == b'preview-bytes'
+    finally:
+        remote.close()
+    assert seen == [(prefix + '/v1/previews/5173/tunnel?device=fixture', 'Cloudroom/107', 'Bearer fixture', 'fixture', 'websocket')]
+finally:
+    server.shutdown()
+    server.server_close()
+    thread.join()
+`,
+        fileURLToPath(
+          new URL(
+            "../../src/assets/cloudroom-preview/client.py",
+            import.meta.url,
+          ),
+        ),
+        prefix,
+      ],
+      {
+        encoding: "utf8",
+        timeout: 10_000,
+      },
+    );
+    expect(result.status, result.stderr).toBe(0);
+  },
+);
