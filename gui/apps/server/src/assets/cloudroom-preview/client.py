@@ -62,7 +62,7 @@ OPENER = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(c
 
 def control(url, body, method, headers, timeout=5):
     request = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
-                                     method=method, headers={**headers, 'Content-Type': 'application/json'})
+                                     method=method, headers={**headers, 'User-Agent': 'Cloudroom/107', 'Content-Type': 'application/json'})
     try:
         with OPENER.open(request, timeout=timeout) as response:
             raw = response.read(256 * 1024 + 1)
