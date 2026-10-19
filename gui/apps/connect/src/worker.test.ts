@@ -78,6 +78,7 @@ function serveMac(ws: ClientWebSocket): void {
       return;
     }
     if (frame.type !== "open-http") return;
+    const manifest = /^\/manifest[\w-]*\.webmanifest(?:\?|$)/.test(frame.path);
     send({
       type: "resp-head",
       streamId: frame.streamId,
@@ -87,7 +88,7 @@ function serveMac(ws: ClientWebSocket): void {
     send({
       type: "body-chunk",
       streamId: frame.streamId,
-      data: new TextEncoder().encode(`mac:${frame.target ?? "app"}:${frame.path}`),
+      data: new TextEncoder().encode(manifest ? JSON.stringify({ name: "Cloudroom mobile app", start_url: "/", scope: "/" }) : `mac:${frame.target ?? "app"}:${frame.path}`),
     });
     send({ type: "body-end", streamId: frame.streamId });
   });
@@ -176,6 +177,16 @@ describe("Cloudroom Connect relay", () => {
     expect(await unknown.text()).toContain("mac:app:/icon-not-owned.png");
     const privateApi = await fetchRelay(`https://${handle}.${BASE}/api/v1/threads`);
     expect(privateApi.status).toBe(401);
+  });
+
+  it("does not let conditional native manifests preserve stale installation metadata", async () => {
+    const response = await fetchRelay(`https://${handle}.${BASE}/manifest.webmanifest?v=room`, {
+      headers: { "if-none-match": '"old-cloudroom"', "if-modified-since": "Mon, 19 Oct 2026 04:34:18 GMT" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ name: "SegmentDock", theme_color: "#00D4F5", start_url: "/", scope: "/" });
+    expect(seen.at(-1)!.headers["if-none-match"]).toBeUndefined();
+    expect(seen.at(-1)!.headers["if-modified-since"]).toBeUndefined();
   });
 
   it("asks the website who the Mac belongs to before registering it", async () => {

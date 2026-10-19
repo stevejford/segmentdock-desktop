@@ -373,16 +373,20 @@ async function visitor(
     return redirect(next.toString());
   }
 
-  const doRequest = requestForTunnelDo(request, target);
+  const manifest = target === null && request.method === "GET" && /^\/manifest[\w-]*\.webmanifest$/.test(url.pathname);
+  const forwarded = new Headers(request.headers);
+  if (manifest) { forwarded.delete("if-none-match"); forwarded.delete("if-modified-since"); }
+  const sourceRequest = manifest ? new Request(request, { headers: forwarded }) : request;
+  const doRequest = requestForTunnelDo(sourceRequest, target);
   if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
     return stub.fetch(doRequest);
   }
   const { response } = await serveWithCache(
-    request,
+    sourceRequest,
     target === null ? server.handle : `${server.handle}--${target}`,
     ctx,
     (init) => {
-      if (init === undefined) return stub.fetch(doRequest);
+      if (init === undefined || manifest) return stub.fetch(doRequest);
       const headers = new Headers(doRequest.headers);
       headers.set("if-none-match", init.ifNoneMatch);
       return stub.fetch(new Request(doRequest, { headers }));
