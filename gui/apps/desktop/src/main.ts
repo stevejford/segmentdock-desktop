@@ -1651,7 +1651,7 @@ async function loadLoadingView(): Promise<void> {
       viewModel: {
         kind: "loading",
         logoSrc: getLoadingLogoSrc(),
-        title: "Opening Cloudroom",
+        title: "Opening SegmentDock",
       },
     }),
   });
