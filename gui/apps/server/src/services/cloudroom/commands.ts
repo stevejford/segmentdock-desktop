@@ -1802,6 +1802,7 @@ class CloudroomService {
       if (startupQuota(this.deps.db, threadId)?.cancelPending) throw new ApiError(503, "cloudroom_retry", "Waiting to confirm the earlier account recovery was cancelled. Your prompt is saved.");
     }
     const recoveryBefore = startupQuota(this.deps.db, threadId);
+    if (explicit && sandboxThread(saved.coreUrl) === threadId) this.sandboxes.forget(threadId);
     const client = await this.client(saved);
     const capabilities = await this.capabilities(client);
     const harness = thread.providerId;
@@ -1901,6 +1902,7 @@ class CloudroomService {
     try {
       const reply = await this.sandboxes.startupQuota({ thread: threadId, session: value.session, request: value.request, model: value.model, intent: value.intent }, value.owner, value.cancelPending);
       if (epoch !== this.epoch || JSON.stringify(startupQuota(this.deps.db, threadId)) !== stamp) return true;
+      if (reply.state !== "pending") this.sandboxes.forget(threadId);
       if (value.cancelPending) {
         saveStartupQuota(this.deps.db, threadId, { ...value, cancelPending: reply.state !== "cancelled", nextAt: Date.now() + delay });
         return true;
@@ -1913,7 +1915,6 @@ class CloudroomService {
       saveStartupQuota(this.deps.db, threadId, { ...value, phase: reply.state, issue: reply.issue, nextAt: Date.now() + delay });
       if (reply.state === "cancelled") this.failStart(threadId, reply.issue);
       else if (reply.state === "restarted") {
-        this.sandboxes.forget(threadId);
         saveBinding(this.deps.db, threadId, { error: null });
       } else {
         saveBinding(this.deps.db, threadId, { error: reply.issue });

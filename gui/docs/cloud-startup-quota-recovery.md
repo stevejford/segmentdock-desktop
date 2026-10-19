@@ -14,6 +14,8 @@ The desktop stores non-secret recovery metadata in `threadPluginMetadata`. It bi
 
 After `restarted`, the desktop forgets the old connection and retries the exact original Core start ID. It sends the saved first prompt under its original command ID only after acceptance. Another quota refusal after that restart becomes a failed start, without another automatic handover for that intent. Explicit Retry can create a new intent while retaining both Core IDs, the prompt, model and reasoning.
 
+Cancelled recovery replies also invalidate the owned sandbox connection: a cancelled handover may already have checkpointed or stopped it. After confirming any outstanding cancellation, an explicit Retry of an owned rejected start refreshes that sandbox through the normal website wake path before checking Core readiness. Other sandboxes and pending recoveries keep their existing behavior.
+
 Stop is saved before asynchronous cancellation. A newer message cancels pending recovery and is rejected without appending another command, so the composer retains that input. Archive, ownership/settings changes and service epochs fence late replies. A late accepted empty session remains paused; explicit Resume may send its saved first prompt. Retry waits for uncertain cancellation to be acknowledged and respects a newer Stop while checking readiness.
 
 This is desktop orchestration, not provider/model or deployed acceptance. Focused tests use a real migrated SQLite database, serialized database reopen, the actual typed HTTP client and synthetic website/Core responses. Native checkpoint/rebind/restore and remote first-start absence proof belong to the backend/Core implementation. No existing conversation's terminal quota proof is relaxed.

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { createThreadRequestSchema } from "@cloudroom/server-contract";
 import { expect, it, vi } from "vitest";
 import { cloudroom } from "../../src/services/cloudroom/commands.js";
+import * as harnessVersions from "../../src/services/cloudroom/harness-versions.js";
 import { binding, command, commands, saveBinding } from "../../src/services/cloudroom/store.js";
 import { startupQuota } from "../../src/services/cloudroom/startup-quota.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
@@ -23,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-async function fixture(options: { session?: string; provider?: string; codeFrom?: string; shared?: boolean } = {}) {
+async function fixture(options: { session?: string; provider?: string; codeFrom?: string; shared?: boolean; directory?: boolean } = {}) {
   const harness = await createTestAppHarness();
   const { host } = seedHostSession(harness.deps);
   const { project } = seedProjectWithSource(harness.deps, { hostId: host.id });
@@ -39,6 +40,8 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
   let start: () => Promise<Response> = async () => Response.json({ code: "codex_usage_limit", error: "SECRET-CANARY" }, { status: 409 });
   let prompt: () => Promise<Response> = async () => Response.json({ session_id: "cr_first-start", receipt: { request_id: `first_${thread.id}`, command: "prompt", state: "accepted", input: {} }, saving: {} }, { status: 202 });
   let cancel: () => Promise<Response> = async () => Response.json(cancelled);
+  let coreToken = "x".repeat(40);
+  if (options.directory) vi.spyOn(harnessVersions, "macHarnessVersions").mockResolvedValue({});
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
@@ -50,8 +53,11 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
       if (body?.action === "awake") return Response.json({ sandboxes: [], recheck_ms: 60_000 });
       if (body?.action === "mode") return Response.json({ enabled: true });
       if (body?.action === "archive") return Response.json({});
+      if (body?.action === "label") return Response.json({});
+      if (body?.action === "wake") return Response.json({ thread: body.thread, state: "awake", generation: 2, issue: null, origin: "https://core.example.test", token: coreToken });
       throw new Error(`Unexpected website action: ${body?.action}`);
     }
+    if (options.directory && url.startsWith("https://core.example.test/") && new Headers(init?.headers).get("Authorization") !== `Bearer ${coreToken}`) return Response.json({ error: "Core routing is unavailable", code: "core_unavailable" }, { status: 503 });
     if (url === "https://core.example.test/v1/sessions") return start();
     if (url === "https://core.example.test/v1/sessions/cr_first-start/prompts") return prompt();
     if (url === "https://core.example.test/v1/capabilities") return Response.json(catalog);
@@ -67,14 +73,14 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
     const result = cloudroom({ ...harness.deps });
     Object.assign(result, { stopped: false, syncLogins: async () => {}, uploadMacConfig: async () => {}, ensureBranch: async () => {} });
     vi.spyOn(result, "start").mockImplementation(() => {});
-    vi.spyOn(result.sandboxes, "connection").mockResolvedValue({ url: "https://core.example.test", token: "x".repeat(40) });
+    if (!options.directory) vi.spyOn(result.sandboxes, "connection").mockResolvedValue({ url: "https://core.example.test", token: "x".repeat(40) });
     vi.spyOn(result.sandboxes, "capabilities").mockResolvedValue(catalog);
     services.push(result);
     return result;
   }
   let current = service();
   return {
-    harness, thread, calls, login,
+    harness, thread, calls, login, project,
     service: () => current,
     deliver: () => (current as unknown as { deliver(id: string): Promise<void> }).deliver(thread.id),
     advance: (ms: number) => { now += ms; },
@@ -90,6 +96,7 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
     rejectStart: (fn: typeof start) => { start = fn; },
     rejectPrompt: (fn: typeof prompt) => { prompt = fn; },
     cancel: (fn: typeof cancel) => { cancel = fn; },
+    expireCore: () => { coreToken = "y".repeat(40); },
     accept: () => { start = async () => Response.json({ session_id: "cr_first-start", receipt: { request_id: "first-start", command: "start", state: "accepted", input: {} }, saving: {} }, { status: 202 }); },
     cleanup: async () => { services.forEach(item => item.stop()); vi.restoreAllMocks(); vi.unstubAllGlobals(); await harness.cleanup(); reopened.forEach(db => db.$client.close()); },
   };
@@ -224,6 +231,47 @@ it("uses a new intent only for explicit Retry after Stop, keeping both Core IDs 
     expect(recoveries(f).map(call => call.body?.intent)).toEqual([previous.intent, next.intent]);
     expect(starts(f).map(call => call.body?.request_id)).toEqual(["first-start", "first-start"]);
     expect(prompts(f)).toHaveLength(0);
+  } finally { await f.cleanup(); }
+});
+
+it.each(["reply", "cancelAcknowledgment"])("forgets a cached sandbox when startup recovery is cancelled by %s", async kind => {
+  const f = await fixture({ directory: true });
+  try {
+    if (kind === "reply") f.respond(async () => Response.json(cancelled));
+    await f.deliver();
+    if (kind === "cancelAcknowledgment") await f.service().control(f.thread.id, "stop");
+    expect(startupQuota(f.harness.db, f.thread.id)).toMatchObject({ phase: "cancelled", cancelPending: false });
+    expect(await f.service().sandboxes.connection(f.thread.id, { id: f.project.id, repository: null, folder: "/code" }, false)).toBeNull();
+    expect(starts(f)).toHaveLength(1);
+    expect(prompts(f)).toHaveLength(0);
+  } finally { await f.cleanup(); }
+});
+
+it.each(["cancelled", "restarted", "legacy"])("refreshes an owned %s rejected start before explicit Retry readiness", async phase => {
+  const f = await fixture({ directory: true });
+  try {
+    f.respond(async () => Response.json(phase === "restarted" ? restarted : cancelled));
+    await f.deliver();
+    if (phase === "restarted") await f.deliver().catch(() => {});
+    const previous = startupQuota(f.harness.db, f.thread.id)!;
+    if (phase === "legacy") f.harness.db.delete(threadPluginMetadata).where(eq(threadPluginMetadata.threadId, f.thread.id)).run();
+    const project = { id: f.project.id, repository: null, folder: "/code" };
+    await f.service().sandboxes.connection(f.thread.id, project, true);
+    await f.service().sandboxes.connection("other-sandbox", project, true);
+    const before = f.calls.length;
+    const input = command(f.harness.db, `first_${f.thread.id}`)!.input;
+    f.expireCore();
+    f.accept();
+    await f.service().retryStart(f.thread.id);
+    expect(f.calls.slice(before).filter(call => call.body?.action === "wake").map(call => call.body?.thread)).toEqual([f.thread.id]);
+    expect(f.calls[before]?.body).toMatchObject({ action: "wake", thread: f.thread.id });
+    expect(binding(f.harness.db, f.thread.id)).toMatchObject({ sessionId: "cr_first-start", model, reasoning: "medium" });
+    expect(starts(f).at(-1)!.body).toMatchObject({ request_id: previous.request, model, reasoning: "medium" });
+    expect(prompts(f)).toHaveLength(1);
+    expect(prompts(f)[0]!.body).toMatchObject({ request_id: `first_${f.thread.id}`, text: "Read the marker and reply once" });
+    expect(JSON.parse(command(f.harness.db, `first_${f.thread.id}`)!.input)).toMatchObject(JSON.parse(input));
+    expect(startupQuota(f.harness.db, f.thread.id)?.intent).not.toBe(previous.intent);
+    expect(await f.service().sandboxes.connection("other-sandbox", project, false)).toEqual({ url: "https://core.example.test", token: "x".repeat(40) });
   } finally { await f.cleanup(); }
 });
 
