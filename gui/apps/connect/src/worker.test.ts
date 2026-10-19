@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -197,6 +198,21 @@ describe("Cloudroom Connect relay", () => {
     const html = await response.text();
     expect(html).toContain('manifest.webmanifest?existing=1&v=segmentdock-four-v1');
     expect(html).toContain('".webmanifest?v=segmentdock-four-v1"');
+    let observer: (() => void) | undefined;
+    const link = { href: `https://${handle}.${BASE}/manifest.webmanifest?v=room` };
+    runInNewContext(html.match(/<script nonce="kept">([\s\S]*?)<\/script>/)![1], {
+      URL, location: { href: `https://${handle}.${BASE}/`, origin: `https://${handle}.${BASE}` },
+      document: { getElementById: () => link },
+      MutationObserver: class { constructor(callback: () => void) { observer = callback; } observe() {} },
+    });
+    link.href = `https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=room`;
+    observer!();
+    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v1`);
+    observer!();
+    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v1`);
+    link.href = "https://other.example/manifest.webmanifest?v=room";
+    observer!();
+    expect(link.href).toBe("https://other.example/manifest.webmanifest?v=room");
     expect(html).toContain('nonce="kept"');
     expect(html).toContain('<script src="/assets/unchanged.js">');
     expect(html).toContain('<a href="/manifest.webmanifest?v=room">');

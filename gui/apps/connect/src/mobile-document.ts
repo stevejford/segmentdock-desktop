@@ -32,7 +32,10 @@ export function mobileDocument(response: Response, origin: string): Response {
         script += chunk.text; chunk.remove();
         if (script.length > 65536) { chunk.before(script, { html: true }); script = ""; overflow = true; return; }
         if (chunk.lastInTextNode) {
-          if (/getElementById\(["']app-manifest["']\)/.test(script)) script = script.replace(/\.webmanifest\?v=room(?=["'])/g, `.webmanifest?v=${MOBILE_BRAND_VERSION}`);
+          if (/getElementById\(["']app-manifest["']\)/.test(script)) {
+            script = script.replace(/\.webmanifest\?v=room(?=["'])/g, `.webmanifest?v=${MOBILE_BRAND_VERSION}`);
+            script += `;(function(){var link=document.getElementById("app-manifest");if(!link)return;function version(){try{var url=new URL(link.href,location.href);if(url.origin!==location.origin)return;if(url.searchParams.get("v")==="${MOBILE_BRAND_VERSION}")return;url.searchParams.set("v","${MOBILE_BRAND_VERSION}");link.href=url.href;}catch{}}new MutationObserver(version).observe(link,{attributes:true,attributeFilter:["href"]});version();})();`;
+          }
           chunk.after(script, { html: true }); script = "";
         }
       },
