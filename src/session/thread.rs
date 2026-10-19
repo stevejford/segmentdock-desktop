@@ -1,8 +1,9 @@
 //! Cloud agents rename or archive their own thread, change its effort, and start, stop and archive child threads in their own sandbox. Each request
 //! is a session record, so the app applies it whenever it next reads the thread, including after it was offline.
-//! A child gets a sandbox of its own by default (ADR 0229). The app starts and reaches it, so Core records the
-//! request and waits briefly for the app's answer; without one, the request fails without starting a child.
-use super::Manager;
+//! A child gets a sandbox of its own by default (ADR 0229). The app starts it, so Core records the request and
+//! waits briefly for the app's answer; without one, the child starts in this sandbox instead. Once started, the
+//! website carries its `tell`, `stop`, `archive` and turn reports, even while the app is closed (relay.rs).
+use super::{Manager, relay};
 use crate::preview::Peer;
 use axum::{
     Json, Router,
@@ -24,7 +25,7 @@ const USAGE: &str = "room-cli thread update --self --title TITLE
 room-cli thread update --self --reasoning-level LEVEL
 room-cli thread archive --self
 room-cli thread stop --self
-room-cli thread spawn --provider codex|claude-code|pi|opencode|hermes|devin [--model MODEL] [--reasoning-level LEVEL] [--title TITLE] [--shared-sandbox] --prompt TEXT|--prompt-file PATH
+room-cli thread spawn --provider codex|claude-code|pi|opencode|hermes|devin [--model MODEL] [--reasoning-level LEVEL] [--service-tier default|fast] [--title TITLE] [--shared-sandbox] --prompt TEXT|--prompt-file PATH
 room-cli thread list [--include-archived]
 room-cli thread output CHILD_ID [--all]
 room-cli thread tell CHILD_ID TEXT
@@ -32,10 +33,9 @@ room-cli thread stop CHILD_ID
 room-cli thread archive CHILD_ID";
 const SPAWN_NOTE: &str = "Started in this sandbox and folder. Keep working: Cloudroom sends you a message each time it finishes a turn.";
 const OWN_NOTE: &str = "Started in its own sandbox with a copy of your code (commits and uncommitted changes), on its own branch. It doesn't see your later edits; share work through Git. Use this ID with tell, stop and archive. Keep working: Cloudroom sends you a message each time it finishes a turn.";
-const OWN_COMMAND_NOTE: &str =
-    "Passed to the user's Cloudroom app, which applies it while it is open.";
+const FALLBACK_NOTE: &str = " The user's Cloudroom app didn't start it in its own sandbox (it's probably closed), so it runs here.";
 /// How long a spawn waits for the app to start the child in its own sandbox, and how long after a miss spawns
-/// fail immediately, so a closed app costs one wait, not one per child.
+/// share this sandbox right away, so a closed app costs one wait, not one per child.
 const APP_WAIT: Duration = Duration::from_secs(60);
 const APP_MISSED_FOR: Duration = Duration::from_secs(300);
 /// How long a child request's outcome is remembered, so a retried spawn or a repeated app answer gets the same one.
@@ -50,8 +50,8 @@ enum Outcome {
     Waiting(oneshot::Sender<Result<String, String>>),
     /// The app started the child in its own sandbox.
     Started(String, Instant),
-    /// The app did not answer in time (or the agent gave up): a late start is cancelled.
-    Unconfirmed(Instant),
+    /// The app did not answer in time (or the agent gave up): the child runs here, and a late start is cancelled.
+    Here(Instant),
 }
 pub(crate) type Failure = (StatusCode, Json<Value>);
 
@@ -73,6 +73,7 @@ pub struct SpawnBody {
     /// Run the child in this sandbox and folder instead of a sandbox of its own (ADR 0229).
     #[serde(default)]
     shared: bool,
+    service_tier: Option<String>,
 }
 
 /// The app's answer to a child request: the child thread it started, or why it could not.
@@ -136,7 +137,12 @@ pub(crate) fn fail(status: StatusCode, error: &str) -> Failure {
     (status, Json(json!({"error":error})))
 }
 
-fn record(m: &Manager, session: &str, kind: &str, data: Value) -> Result<Json<Value>, Failure> {
+pub(super) fn record(
+    m: &Manager,
+    session: &str,
+    kind: &str,
+    data: Value,
+) -> Result<Json<Value>, Failure> {
     m.note(session, kind, data.clone()).map_err(|error| {
         fail(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -192,11 +198,9 @@ async fn archive(
 
 /// Stops and archives every thread under `id` now: the app archives them too, but never stops them,
 /// and it may be offline. An archived thread is stopped again, in case it still runs.
-fn archive_under(m: &Arc<Manager>, id: &str) -> Result<(), Failure> {
+pub(super) fn archive_under(m: &Arc<Manager>, id: &str) -> Result<(), Failure> {
     for (child, archived) in m.descendants(id) {
-        let request =
-            random_key().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()))?;
-        let _ = m.command(&child, request, "stop", json!({}));
+        retire(m, &child)?;
         if !archived {
             let _ = record(m, &child, "archive", json!({"id":child,"archived":true}))?;
         }
@@ -204,7 +208,18 @@ fn archive_under(m: &Arc<Manager>, id: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn session_failure(error: super::Error) -> Failure {
+/// Stops an archived thread's turn, and its agent exits once that turn settles. It frees its memory now, not after
+/// 30 idle minutes (feedback #614). A later message still resumes it.
+pub(super) fn retire(m: &Arc<Manager>, id: &str) -> Result<(), Failure> {
+    for command in ["stop", "sleep"] {
+        let request =
+            random_key().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()))?;
+        let _ = m.command(id, request, command, json!({}));
+    }
+    Ok(())
+}
+
+pub(super) fn session_failure(error: super::Error) -> Failure {
     let status = match error {
         super::Error::NotFound => StatusCode::NOT_FOUND,
         super::Error::Conflict(_) => StatusCode::CONFLICT,
@@ -213,7 +228,7 @@ fn session_failure(error: super::Error) -> Failure {
     fail(status, &error.message())
 }
 
-fn random_key() -> io::Result<String> {
+pub(super) fn random_key() -> io::Result<String> {
     let mut bytes = [0u8; 12];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
@@ -232,6 +247,13 @@ async fn spawn(
     }
     if input.title.as_deref().is_some_and(|t| !valid(t.trim())) {
         return Err(bad("Use a title of 1-200 characters"));
+    }
+    if input
+        .service_tier
+        .as_deref()
+        .is_some_and(|t| t != "default" && t != "fast")
+    {
+        return Err(bad("Use --service-tier default or fast"));
     }
     if input
         .model
@@ -302,15 +324,35 @@ async fn dispatch_spawn(
     harness: Option<crate::runtime::Kind>,
     wait: Duration,
 ) -> Result<Json<Value>, Failure> {
-    if !input.shared {
+    // A restart clears the app wait cache, not an already accepted shared child.
+    // Reuse its normal immutable start receipt; never ask the app to create a second child.
+    let existing_local = m
+        .local
+        .lock()
+        .unwrap()
+        .sessions
+        .get(&format!("cr_child_{key}"))
+        .is_some_and(|child| {
+            child.parent_session.as_deref() == Some(parent)
+                && child
+                    .receipts
+                    .get(&format!("child_{key}"))
+                    .is_some_and(|r| {
+                        r.command == "start" && r.input["parent_session"].as_str() == Some(parent)
+                    })
+        });
+    let mut note = SPAWN_NOTE.to_owned();
+    if !input.shared && !existing_local {
         match own_sandbox_child(m, parent, key, &input, wait).await? {
-            Some(thread) => return Ok(Json(json!({"id":thread,"note":OWN_NOTE}))),
-            None => {
-                return Err(fail(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "The app did not confirm a separate sandbox. No child was started here. Open Cloudroom and retry.",
-                ));
+            Some(thread) => {
+                let _ = m.note(
+                    parent,
+                    "child_state",
+                    json!({"child":thread,"state":"running"}),
+                );
+                return Ok(Json(json!({"id":thread,"note":OWN_NOTE})));
             }
+            None => note.push_str(FALLBACK_NOTE),
         }
     }
     let spawn = super::Spawn {
@@ -319,18 +361,19 @@ async fn dispatch_spawn(
         reasoning: input.reasoning,
         title: input.title.map(|t| t.trim().to_owned()),
         prompt: input.prompt,
+        service_tier: input.service_tier,
     };
     let (id, receipt) = m
         .spawn_child(parent, key, spawn)
         .await
         .map_err(session_failure)?;
     Ok(Json(
-        json!({"id":id,"harness":receipt.input["harness"],"model":receipt.model,"note":SPAWN_NOTE}),
+        json!({"id":id,"harness":receipt.input["harness"],"model":receipt.model,"note":note}),
     ))
 }
 
 /// Asks the app to start the child in a sandbox of its own with a copy of this thread's code, and waits for
-/// its answer. None means no answer: the app may be closed or too old; no local child is started.
+/// its answer. None means no answer: the app is closed or too old, so the child starts in this sandbox.
 async fn own_sandbox_child(
     m: &Manager,
     parent: &str,
@@ -344,12 +387,12 @@ async fn own_sandbox_child(
     {
         let mut children = CHILDREN.lock().unwrap();
         children.retain(|_, outcome| match outcome {
-            Outcome::Started(_, at) | Outcome::Unconfirmed(at) => at.elapsed() < OUTCOME_KEPT,
+            Outcome::Started(_, at) | Outcome::Here(at) => at.elapsed() < OUTCOME_KEPT,
             Outcome::Waiting(_) => true,
         });
         match children.get(&slot) {
             Some(Outcome::Started(thread, _)) => return Ok(Some(thread.clone())),
-            Some(Outcome::Unconfirmed(_)) => return Ok(None),
+            Some(Outcome::Here(_)) => return Ok(None),
             Some(Outcome::Waiting(_)) => {
                 return Err(fail(
                     StatusCode::CONFLICT,
@@ -373,7 +416,7 @@ async fn own_sandbox_child(
         fn drop(&mut self) {
             let mut children = CHILDREN.lock().unwrap();
             if let Some(outcome @ Outcome::Waiting(_)) = children.get_mut(&self.0) {
-                *outcome = Outcome::Unconfirmed(Instant::now());
+                *outcome = Outcome::Here(Instant::now());
             }
         }
     }
@@ -384,6 +427,7 @@ async fn own_sandbox_child(
         ("model", &input.model),
         ("reasoning", &input.reasoning),
         ("title", &input.title.as_ref().map(|t| t.trim().to_owned())),
+        ("service_tier", &input.service_tier),
     ] {
         if let Some(value) = value {
             data[name] = json!(value);
@@ -399,7 +443,7 @@ async fn own_sandbox_child(
         Ok(Ok(Err(error))) => Err(fail(
             StatusCode::CONFLICT,
             &format!(
-                "The child could not start in its own sandbox: {error}. No child was started here. Check the app and retry."
+                "The child could not start in its own sandbox: {error}. Retry, or add --shared-sandbox to start it here."
             ),
         )),
         // No answer in time: decide under the lock, since the app may be answering right now.
@@ -408,7 +452,7 @@ async fn own_sandbox_child(
             match children.get_mut(&slot) {
                 Some(Outcome::Started(thread, _)) => Ok(Some(thread.clone())),
                 Some(outcome) => {
-                    *outcome = Outcome::Unconfirmed(Instant::now());
+                    *outcome = Outcome::Here(Instant::now());
                     *APP_MISSED.lock().unwrap() = Some(Instant::now());
                     Ok(None)
                 }
@@ -419,7 +463,7 @@ async fn own_sandbox_child(
 }
 
 /// The app started the requested child, or says why it could not. A request that already ended the other way
-/// without confirmation or is unknown is refused, so the app cancels its child.
+/// (the child runs in the parent's sandbox) or is unknown is refused, so the app cancels its child.
 async fn answer_child(
     Path((session, id)): Path<(String, String)>,
     Json(input): Json<ChildAnswer>,
@@ -452,36 +496,11 @@ async fn answer_child(
             } else {
                 Err(fail(
                     StatusCode::CONFLICT,
-                    "This child request already ended without confirming this child",
+                    "This child request already ended: the child runs in the parent's sandbox",
                 ))
             }
         }
     }
-}
-
-/// `tell`, `stop` and `archive` for a child in its own sandbox, named by its thread ID: the app passes them on.
-fn own_sandbox_command(
-    m: &Manager,
-    parent: &str,
-    id: &str,
-    action: &str,
-    text: Option<&str>,
-) -> Option<Result<Json<Value>, Failure>> {
-    let own = id.strip_prefix("thr_").is_some_and(|key| {
-        !key.is_empty()
-            && key.len() <= 60
-            && key
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-    });
-    own.then(|| {
-        let mut data = json!({"id":id,"action":action});
-        if let Some(text) = text {
-            data["text"] = json!(text);
-        }
-        record(m, parent, "child_command", data)
-            .map(|_| Json(json!({"id":id,"state":"requested","note":OWN_COMMAND_NOTE})))
-    })
 }
 
 #[derive(Deserialize)]
@@ -496,9 +515,9 @@ async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<Value>, Failure> {
     let parent = caller(&m, peer, "thread list")?;
-    Ok(Json(
-        m.children(&parent, None, query.include_archived).await,
-    ))
+    let mut answer = m.children(&parent, None, query.include_archived).await;
+    relay::own_children(&m, &parent, query.include_archived, &mut answer).await;
+    Ok(Json(answer))
 }
 
 #[derive(Deserialize)]
@@ -526,16 +545,7 @@ async fn output(
             .get("chat", &[("thread", &id), ("all", all)])
             .await
             .map(Json)
-            .map_err(|error| match error {
-                super::history::ApiError::Status(status, message) => fail(
-                    StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
-                    &message,
-                ),
-                error => fail(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    &format!("Could not read the child's chat: {error}"),
-                ),
-            });
+            .map_err(|error| website_failure(error, "read the child's chat"));
     }
     m.own_child(&parent, &id).map_err(session_failure)?;
     Ok(Json(
@@ -553,16 +563,34 @@ async fn tell(
     if input.text.trim().is_empty() || input.text.len() > 32768 {
         return Err(fail(StatusCode::CONFLICT, "Use a message of 1-32768 bytes"));
     }
-    if let Some(answer) = own_sandbox_command(&m, &parent, &id, "tell", Some(&input.text)) {
-        return answer;
+    if relay::thread_id(&id) {
+        return relay::command(&m, &parent, &id, "tell", Some(&input.text)).await;
     }
     m.own_child(&parent, &id).map_err(session_failure)?;
     let request =
         random_key().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()))?;
-    match steer(&m, &id, &format!("{request}_steer"), &input.text)
-        .await
-        .as_deref()
-    {
+    deliver(&m, &id, &request, &input.text).await
+}
+
+/// Sends a message into the session's running turn, or else queues it. A request already delivered stays as it is,
+/// so a retried relay never sends it twice.
+pub(super) async fn deliver(
+    m: &Arc<Manager>,
+    id: &str,
+    request: &str,
+    text: &str,
+) -> Result<Json<Value>, Failure> {
+    let steer_id = format!("{request}_steer");
+    if let Some(done) = m.receipt(id, request) {
+        return Ok(Json(json!({"id":id,"state":done.state})));
+    }
+    // A steer that failed falls back to the queue, even on a retry.
+    let steered = match m.receipt(id, &steer_id) {
+        Some(s) if s.state != "failed" => return Ok(Json(json!({"id":id,"state":s.state}))),
+        Some(_) => None,
+        None => steer(m, id, &steer_id, text).await,
+    };
+    match steered.as_deref() {
         Some("completed") => {
             return Ok(Json(
                 json!({"id":id,"state":"steered","note":"Sent into the child's running turn. Cloudroom tells you when that turn finishes."}),
@@ -576,11 +604,25 @@ async fn tell(
         None => {}
     }
     let receipt = m
-        .command(&id, request, "prompt", json!({"text":input.text}))
+        .command(id, request.to_owned(), "prompt", json!({"text":text}))
         .map_err(session_failure)?;
     Ok(Json(
         json!({"id":id,"state":receipt.state,"note":"Queued. Cloudroom tells you when the child finishes it."}),
     ))
+}
+
+/// A website call failed: its own refusal as is, or why it could not be reached.
+pub(super) fn website_failure(error: super::history::ApiError, what: &str) -> Failure {
+    match error {
+        super::history::ApiError::Status(status, message) => fail(
+            StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
+            &message,
+        ),
+        error => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &format!("Could not {what}: {error}. Retry."),
+        ),
+    }
 }
 
 /// Sends a busy child the message in its running turn, as in Local threads, so it never waits
@@ -618,8 +660,8 @@ async fn stop_child(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Failure> {
     let parent = caller(&m, peer, "thread stop")?;
-    if let Some(answer) = own_sandbox_command(&m, &parent, &id, "stop", None) {
-        return answer;
+    if relay::thread_id(&id) {
+        return relay::command(&m, &parent, &id, "stop", None).await;
     }
     m.own_child(&parent, &id).map_err(session_failure)?;
     let request =
@@ -637,14 +679,12 @@ async fn archive_child(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Failure> {
     let parent = caller(&m, peer, "thread archive")?;
-    if let Some(answer) = own_sandbox_command(&m, &parent, &id, "archive", None) {
-        return answer;
+    if relay::thread_id(&id) {
+        return relay::command(&m, &parent, &id, "archive", None).await;
     }
     m.own_child(&parent, &id).map_err(session_failure)?;
-    let request =
-        random_key().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, &e.to_string()))?;
     // A child that already ended has nothing to stop. Stop it first, so it starts no new children.
-    let _ = m.command(&id, request, "stop", json!({}));
+    retire(&m, &id)?;
     archive_under(&m, &id)?;
     record(&m, &id, "archive", json!({"id":id,"archived":true}))
 }
@@ -657,7 +697,49 @@ fn flag<'a>(words: &[&'a str], name: &str) -> Option<&'a str> {
         .and_then(|i| words.get(i + 1).copied())
 }
 
+/// Flags `room-cli thread spawn` takes with a value. `--project` (this thread's own, from the agent instructions)
+/// and `--base-branch` (a Local habit: children copy this thread's code) are accepted and ignored.
+const SPAWN_VALUES: [&str; 12] = [
+    "--provider",
+    "--model",
+    "--reasoning-level",
+    "--service-tier",
+    "--title",
+    "--request-id",
+    "--prompt",
+    "--prompt-file",
+    "--machine",
+    "--host",
+    "--project",
+    "--base-branch",
+];
+
+/// The first word `room-cli thread spawn` would otherwise ignore, so nothing the agent asked for is silently dropped.
+fn unknown_spawn_word<'a>(words: &[&'a str]) -> Option<&'a str> {
+    let mut rest = words.iter();
+    while let Some(word) = rest.next() {
+        if SPAWN_VALUES.contains(word) {
+            rest.next();
+        } else if !matches!(*word, "--shared-sandbox" | "--parent-self") {
+            return Some(word);
+        }
+    }
+    None
+}
+
 async fn spawn_cli(words: &[&str]) -> io::Result<i32> {
+    if let Some(word) = unknown_spawn_word(words) {
+        eprintln!(
+            "Unknown option {word}. Cloud threads take only the options in `room-cli thread --help`."
+        );
+        return Ok(2);
+    }
+    // A child starts in this thread's project. Another project's ID would be silently ignored, so it is refused.
+    let own = std::env::var("ROOM_PROJECT_ID").unwrap_or_default();
+    if flag(words, "--project").is_some_and(|p| !p.is_empty() && p != own) {
+        eprintln!("Cloud children start in this thread's project. Omit --project.");
+        return Ok(2);
+    }
     // A child gets a sandbox of its own unless --shared-sandbox (ADR 0229); `--machine cloud` is a harmless Local habit.
     if flag(words, "--machine")
         .or(flag(words, "--host"))
@@ -681,6 +763,7 @@ async fn spawn_cli(words: &[&str]) -> io::Result<i32> {
         ("--provider", "provider"),
         ("--model", "model"),
         ("--reasoning-level", "reasoning"),
+        ("--service-tier", "service_tier"),
         ("--title", "title"),
         ("--request-id", "request_id"),
     ] {
@@ -866,7 +949,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn own_child_never_falls_back_and_fences_late_answers() {
+    async fn own_child_fallback_wait_cache_cancel_and_late_answer_fence() {
         let (_dir, m) = fixture();
         CHILDREN.lock().unwrap().clear();
         *APP_MISSED.lock().unwrap() = None;
@@ -881,13 +964,11 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.0, StatusCode::SERVICE_UNAVAILABLE);
-        assert!(
-            error.1.0["error"]
-                .as_str()
-                .unwrap()
-                .contains("No child was started here")
-        );
+        assert_eq!(error.0, StatusCode::CONFLICT);
+        // The timed-out default reaches the same configured-harness admission as explicit shared mode.
+        assert_eq!(error.1.0["error"], "harness is not configured");
+        assert_eq!(APP_WAIT, Duration::from_secs(60));
+        assert_eq!(APP_MISSED_FOR, Duration::from_secs(300));
         assert_eq!(
             answer("timeout", Some("thr_late")).await.unwrap_err().0,
             StatusCode::CONFLICT
@@ -900,7 +981,7 @@ mod tests {
                     .await
                     .unwrap_err()
                     .0,
-                StatusCode::SERVICE_UNAVAILABLE
+                StatusCode::CONFLICT
             );
         }
         assert_eq!(
@@ -908,7 +989,8 @@ mod tests {
             sequence
         );
 
-        *APP_MISSED.lock().unwrap() = None;
+        // At five minutes, a fresh default spawn waits for the app again.
+        *APP_MISSED.lock().unwrap() = Some(Instant::now() - APP_MISSED_FOR);
         let mut changed = m.subscribe();
         let cancelled = start(&m, "cancelled");
         recorded(&mut changed).await;
@@ -926,7 +1008,7 @@ mod tests {
                 .await
                 .unwrap_err()
                 .0,
-            StatusCode::SERVICE_UNAVAILABLE
+            StatusCode::CONFLICT
         );
 
         let mut changed = m.subscribe();
@@ -939,7 +1021,7 @@ mod tests {
         let error = rejected.await.unwrap().unwrap_err();
         assert_eq!(error.0, StatusCode::CONFLICT);
         assert!(
-            !error.1.0["error"]
+            error.1.0["error"]
                 .as_str()
                 .unwrap()
                 .contains("--shared-sandbox")
@@ -953,6 +1035,11 @@ mod tests {
             StatusCode::ACCEPTED
         );
         assert_eq!(accepted.await.unwrap().unwrap().0["id"], "thr_isolated");
+        assert!(APP_MISSED.lock().unwrap().is_none());
+        assert_eq!(
+            m.local.lock().unwrap().sessions["parent"].child_states["thr_isolated"],
+            "running"
+        );
         assert_eq!(
             answer("accepted", Some("thr_isolated")).await.unwrap().0,
             StatusCode::ACCEPTED
@@ -978,9 +1065,40 @@ mod tests {
             .unwrap_err();
         assert_eq!(shared.0, StatusCode::CONFLICT);
         assert_eq!(shared.1.0["error"], "harness is not configured");
-        let local = m.local.lock().unwrap();
-        assert_eq!(local.sessions.len(), 1);
-        assert!(local.sessions["parent"].receipts.is_empty());
+        {
+            let local = m.local.lock().unwrap();
+            assert_eq!(local.sessions.len(), 1);
+            assert!(local.sessions["parent"].receipts.is_empty());
+        }
+
+        // Single recovery regression: an accepted shared child survives restart after volatile outcomes vanish.
+        m.note("cr_child_restored", "receipt", json!({"request_id":"child_restored", "command":"start",
+            "state":"completed", "input":{"harness":"codex", "parent_session":"parent", "prompt":"Check the code",
+                "notify":true,"reasoning":"medium"}})).unwrap();
+        let config = m.config.clone();
+        m.observability.shutdown().await;
+        drop(m);
+        CHILDREN.lock().unwrap().clear();
+        *APP_MISSED.lock().unwrap() = None;
+        let m = Manager::open(config).unwrap();
+        let before = m.local.lock().unwrap().journal.last();
+        let retry = dispatch_spawn(&m, "parent", "restored", input(false), None, APP_WAIT)
+            .await
+            .unwrap();
+        assert_eq!(retry.0["id"], "cr_child_restored");
+        assert_eq!(m.local.lock().unwrap().journal.last(), before);
+        assert!(CHILDREN.lock().unwrap().is_empty());
+        let mut changed = input(false);
+        changed.prompt = "different task".into();
+        assert_eq!(
+            dispatch_spawn(&m, "parent", "restored", changed, None, APP_WAIT)
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        assert!(CHILDREN.lock().unwrap().is_empty());
+        m.observability.shutdown().await;
         CHILDREN.lock().unwrap().clear();
         *APP_MISSED.lock().unwrap() = None;
     }

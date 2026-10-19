@@ -60,6 +60,7 @@ impl Manager {
             || self.storage.blocks()
             || !local.journal.writable()
             || self.teleports.busy()
+            || super::relay::report_pending(local)
         {
             return false;
         }

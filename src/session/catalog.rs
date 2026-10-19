@@ -23,7 +23,7 @@ impl Manager {
             .collect();
         json!({"version":1,"sampledAt":sampled_at,
             "runtime":{"ready":!self.is_stopping() && storage.level != Level::Blocked && local.journal.writable(),"version":crate::VERSION,"commit":crate::COMMIT,
-                "configured":!self.config.harnesses.is_empty()},
+                "configured":!self.config.harnesses.is_empty(),"pendingReports":relay::report_pending(&local)},
             "appConnectivity":"unknown",
             "resources":{"cpu":resources["cpu"],"memory":resources["memory"],"disk":resources["disk"]},
             "resourceBytes":{"memoryUsedBytes":resources["memoryUsedBytes"],"memoryTotalBytes":resources["memoryTotalBytes"],
@@ -188,6 +188,8 @@ impl Manager {
         for feature in crate::FEATURES {
             capabilities[*feature] = json!(true);
         }
+        // The desktop only yields report delivery when this Core has a website to send through.
+        capabilities["relay"] = json!(self.history.api.is_some());
         capabilities
     }
 

@@ -52,6 +52,7 @@ pub const FEATURES: &[&str] = &[
     "usage",
     "subagents",
     "child_threads",
+    "relay",
     "session_list",
     "drain",
     "terminals",

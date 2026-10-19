@@ -14,6 +14,7 @@ pub use quota::QuotaProof;
 mod startup_quota;
 pub use startup_quota::{StartupQuotaInput, StartupQuotaProof};
 pub mod provider;
+pub(crate) mod relay;
 pub mod report;
 mod sleep;
 mod state;
@@ -74,6 +75,15 @@ pub struct Receipt {
     pub error: Option<String>,
 }
 
+/// Provider, guard, co-author stripping, system prompt and parent in another sandbox.
+type StartOptions = (
+    Option<String>,
+    Option<bool>,
+    Option<bool>,
+    Option<String>,
+    Option<String>,
+);
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub session_id: String,
@@ -116,6 +126,15 @@ pub struct Session {
     // Archived by `room-cli thread archive`; `thread list` hides it unless asked.
     #[serde(default)]
     pub archived: bool,
+    // Turns already reported to a parent in another sandbox (relay.rs).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub reported: std::collections::BTreeSet<String>,
+    // The first outbound body is journaled before delivery; retries never rebuild it from volatile replies.
+    #[serde(skip)]
+    pending_reports: BTreeMap<String, Value>,
+    // What this parent last heard of children in their own sandboxes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub child_states: BTreeMap<String, String>,
     pub reasoning: Option<String>,
     pub workspace: Option<crate::workspace::Workspace>,
     #[serde(skip)]
@@ -198,6 +217,14 @@ impl Session {
             .find(|r| r.command == "start")
             .and_then(|r| r.input["system_prompt"].as_str())
             .map(str::to_owned)
+    }
+
+    /// Parent app thread in another sandbox; only the immutable start receipt sets it.
+    fn parent_thread(&self) -> Option<&str> {
+        self.receipts
+            .values()
+            .find(|r| r.command == "start")
+            .and_then(|r| r.input["parent_thread"].as_str())
     }
 
     fn resume(&self) -> Option<runtime::Resume> {
@@ -678,12 +705,7 @@ impl Manager {
         model: Option<String>,
         reasoning: Option<String>,
         (workspace, workspace_name): (Option<String>, Option<String>),
-        (provider, command_guard_enabled, strip_ai_co_authors, system_prompt): (
-            Option<String>,
-            Option<bool>,
-            Option<bool>,
-            Option<String>,
-        ),
+        (provider, command_guard_enabled, strip_ai_co_authors, system_prompt, parent_thread): StartOptions,
     ) -> Result<(String, Receipt)> {
         let id = format!("cr_{request}");
         let kind = harness
@@ -709,6 +731,12 @@ impl Manager {
         }
         if let Some(system_prompt) = &system_prompt {
             input["system_prompt"] = json!(system_prompt);
+        }
+        if let Some(parent) = &parent_thread {
+            if !relay::thread_id(parent) {
+                return Err(Error::Conflict("invalid parent_thread"));
+            }
+            input["parent_thread"] = json!(parent);
         }
         if let Some(model) = &model {
             input["model"] = json!(model);
@@ -1779,6 +1807,7 @@ impl Manager {
             }
         }
         self.watch_children(&local);
+        self.watch_reports(&local);
         Ok(())
     }
 
@@ -2119,7 +2148,10 @@ impl Manager {
                     if let Some(request) = local.sessions[id].current_request.clone() {
                         local.finish_receipt_with(id, &request, &status, error)?;
                         let session = local.sessions.get_mut(id).ok_or(Error::NotFound)?;
-                        if status == "completed" && session.parent_session.is_some() {
+                        if status == "completed"
+                            && (session.parent_session.is_some()
+                                || session.parent_thread().is_some())
+                        {
                             let text = handle.seen_text().chars().take(32768).collect();
                             session.replies.push((request, text));
                             session
@@ -2169,7 +2201,11 @@ impl Manager {
                 let resumable = cleaned_up
                     && ((session.ready && session.can_resume())
                         || (self.is_stopping() && restoring));
-                let recover = resumable && !self.is_stopping() && !session.recovery_attempted;
+                // An archived child that crashes stays down; no active parent work waits on it.
+                let recover = resumable
+                    && !self.is_stopping()
+                    && !session.recovery_attempted
+                    && !session.archived;
                 // Launch already recorded the real cause; stopping its harness must not hide it.
                 let failed = session
                     .failure

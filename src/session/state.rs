@@ -2,7 +2,7 @@
 use super::*;
 
 /// Bump when `apply` builds state differently, so older snapshots are replayed from the journal instead.
-const SNAPSHOT_VERSION: u32 = 2;
+const SNAPSHOT_VERSION: u32 = 3;
 /// A busy sandbox wrote up to ~100k records an hour; this bounds the replay after an unplanned stop.
 const SNAPSHOT_EVERY: u64 = 20_000;
 
@@ -38,6 +38,8 @@ struct Derived {
     usage_limited: bool,
     quota_user_epoch: u64,
     quota_limit: Option<QuotaProof>,
+    #[serde(default)]
+    pending_reports: BTreeMap<String, Value>,
 }
 
 impl Derived {
@@ -56,6 +58,7 @@ impl Derived {
             usage_limited: s.usage_limited,
             quota_user_epoch: s.quota_user_epoch,
             quota_limit: s.quota_limit.clone(),
+            pending_reports: s.pending_reports.clone(),
         }
     }
 
@@ -73,6 +76,7 @@ impl Derived {
         s.usage_limited = self.usage_limited;
         s.quota_user_epoch = self.quota_user_epoch;
         s.quota_limit = self.quota_limit;
+        s.pending_reports = self.pending_reports;
     }
 }
 
@@ -283,6 +287,9 @@ impl Local {
                     | "launch_reasoning"
                     | "native_identity"
                     | "native_history_unavailable"
+                    | "parent_report"
+                    | "parent_report_pending"
+                    | "child_state"
             )
         {
             session.last_activity = record.timestamp_ms.or(session.last_activity);
@@ -311,7 +318,11 @@ impl Local {
                         let task = Receipt {
                             request_id: receipt.request_id.replacen("child_", "task_", 1),
                             command: "prompt".into(),
-                            input: json!({"text":receipt.input["prompt"],"reasoning":receipt.input["reasoning"]}),
+                            input: if receipt.input["service_tier"].is_string() {
+                                json!({"text":receipt.input["prompt"],"reasoning":receipt.input["reasoning"],"service_tier":receipt.input["service_tier"]})
+                            } else {
+                                json!({"text":receipt.input["prompt"],"reasoning":receipt.input["reasoning"]})
+                            },
                             state: "accepted".into(),
                             model: None,
                             provider: None,
@@ -543,6 +554,32 @@ impl Local {
             }
             "archive" => session.archived = true,
             "detach" => session.parent_session = None,
+            "child_state" => {
+                if let (Some(child), Some(state)) =
+                    (record.data["child"].as_str(), record.data["state"].as_str())
+                {
+                    session
+                        .child_states
+                        .insert(child.to_owned(), state.to_owned());
+                }
+            }
+            "parent_report_pending" => {
+                if let Some(request) = record.data["request_id"].as_str()
+                    && record.data["body"].is_object()
+                    && !session.reported.contains(request)
+                {
+                    session
+                        .pending_reports
+                        .entry(request.to_owned())
+                        .or_insert_with(|| record.data["body"].clone());
+                }
+            }
+            "parent_report" => {
+                if let Some(request) = record.data["request_id"].as_str() {
+                    session.reported.insert(request.to_owned());
+                    session.pending_reports.remove(request);
+                }
+            }
             "usage_limited" => session.usage_limited = true,
             "codex_quota_terminal" => {
                 session.usage_limited = true;
