@@ -86,7 +86,7 @@ it("waits for desktop policy, blocks disabled update requests/offers, and preser
     );
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[0]).toBe(
-      "https://www.cloudroom.dev/download/latest",
+      "https://downloads.segmentdock.com/latest.json",
     );
   } finally {
     clients.forEach((client) => client.clear());

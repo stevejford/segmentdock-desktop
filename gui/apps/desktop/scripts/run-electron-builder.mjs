@@ -210,12 +210,20 @@ function resolveElectronBuilderConfig(
   config.appId = releaseConfig.appId;
   config.artifactName = releaseConfig.artifactName;
   config.productName = releaseConfig.applicationName;
+  if (env.SEGMENTDOCK_TEST_BUILD === "1") {
+    config.appId = "com.segmentdock.desktop.test";
+    config.productName = "SegmentDock";
+    config.mac.target = [
+      { target: "dmg", arch: [process.arch] },
+      { target: "zip", arch: [process.arch] },
+    ];
+  }
   config.extraMetadata = {
     ...config.extraMetadata,
     desktopName: releaseConfig.linuxDesktopName,
   };
   config.publish =
-    releaseChannel === "latest" && cloudroomVersion !== undefined && signingPlan.mode !== "ad-hoc"
+    releaseChannel === "latest" && cloudroomVersion !== undefined && signingPlan.mode !== "ad-hoc" && env.SEGMENTDOCK_TEST_BUILD !== "1"
       ? { provider: "generic", url: CLOUDROOM_UPDATE_BASE_URL, channel: "latest" }
       : null;
   if (cloudroomVersion !== undefined) {
@@ -353,7 +361,7 @@ async function main() {
     logSigningPlan(signingPlan);
   }
   if (!electronBuilderArgs.includes("--linux") && !electronBuilderArgs.includes("--prepackaged")) {
-    await prepareRuntimes();
+    await prepareRuntimes(electronBuilderArgs.includes("--universal") || (electronBuilderArgs.includes("--x64") && electronBuilderArgs.includes("--arm64")) ? "universal" : electronBuilderArgs.includes("--x64") ? "x64" : electronBuilderArgs.includes("--arm64") ? "arm64" : process.arch);
   }
   await mkdir(dirname(generatedConfigPath), { recursive: true });
   await writeGeneratedConfig(config);

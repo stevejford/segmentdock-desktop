@@ -1461,7 +1461,7 @@ The canonical release summary.
       }),
     );
     expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
-      "https://www.cloudroom.dev/download",
+      "https://segmentdock.com/#downloads",
     );
     expect(screen.queryByText("Downloading in the background…")).toBeNull();
   });

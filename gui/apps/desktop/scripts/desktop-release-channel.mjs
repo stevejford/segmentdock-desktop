@@ -1,7 +1,7 @@
 const DESKTOP_RELEASE_CHANNEL_ENV_NAME = "BB_DESKTOP_RELEASE_CHANNEL";
 
 export const CLOUDROOM_UPDATE_BASE_URL =
-  "https://github.com/davidondrej/cloudroom-gui/releases/latest/download/";
+  "https://downloads.segmentdock.com/";
 
 export function resolveDesktopReleaseChannel(env) {
   const rawChannel = env[DESKTOP_RELEASE_CHANNEL_ENV_NAME]?.trim();
@@ -34,7 +34,7 @@ export function createDesktopReleaseConfig(channel) {
   if (channel === "nightly") {
     return {
       appId: "dev.cloudroom.gui.nightly",
-      applicationName: "Cloudroom Nightly",
+      applicationName: "SegmentDock Nightly",
       artifactName: "gui-cloudroom-nightly-${version}-${arch}.${ext}",
       iconFileName: "icon-nightly.png",
       linuxDesktopName: "cloudroom-nightly.desktop",
@@ -52,7 +52,7 @@ export function createDesktopReleaseConfig(channel) {
 
   return {
     appId: "dev.cloudroom.gui",
-    applicationName: "Cloudroom",
+    applicationName: "SegmentDock",
     artifactName: "${productName}-${version}-${arch}.${ext}",
     iconFileName: "icon.png",
     linuxDesktopName: "cloudroom.desktop",

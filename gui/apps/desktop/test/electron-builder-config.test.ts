@@ -577,6 +577,17 @@ describe("electron-builder signing config", () => {
     }
   });
 
+  it("gives Mac tester builds their own identity and no upstream updater", async () => {
+    const result = await runConfigScript({ SEGMENTDOCK_TEST_BUILD: "1" }, ["--ad-hoc"]);
+    expect(result.exitCode).toBe(0);
+    const config = JSON.parse(result.stdout);
+    expect(config.appId).toBe("com.segmentdock.desktop.test");
+    expect(config.productName).toBe("SegmentDock");
+    expect(config.publish).toBeNull();
+    expect(config.mac.notarize).toBe(false);
+    expect(config.mac.target).toEqual([{ target: "dmg", arch: [process.arch] }, { target: "zip", arch: [process.arch] }]);
+  });
+
   it("keeps the fork isolated from BB identity and publication feeds", async () => {
     const configText = await readFile(
       resolve(desktopPackageRoot, "electron-builder.config.json"),
@@ -585,7 +596,7 @@ describe("electron-builder signing config", () => {
     const config = electronBuilderConfigSchema.parse(JSON.parse(configText));
 
     expect(config.appId).toBe("dev.cloudroom.gui");
-    expect(config.productName).toBe("Cloudroom");
+    expect(config.productName).toBe("SegmentDock");
     expect(config.publish).toBeNull();
     const generated = await readResolvedConfig({});
     expect(generated.config.appId).toBe(config.appId);
@@ -640,7 +651,7 @@ describe("electron-builder signing config", () => {
       expect(release.exitCode).toBe(0);
       expect(JSON.parse(release.stdout).publish).toEqual({
         provider: "generic",
-        url: "https://github.com/davidondrej/cloudroom-gui/releases/latest/download/",
+        url: "https://downloads.segmentdock.com/",
         channel: "latest",
       });
     } finally {

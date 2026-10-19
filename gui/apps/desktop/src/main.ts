@@ -1,3 +1,4 @@
+import { applySegmentDockRuntime } from "./segmentdock-runtime.js";
 import { randomUUID } from "node:crypto";
 import { accessSync, constants as fsConstants, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -2252,6 +2253,7 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
 
 async function runDesktopApp(): Promise<void> {
   if (app.isPackaged) {
+    applySegmentDockRuntime(process.env, homedir());
     applyPackagedDesktopRuntimeEnv({ env: process.env, homeDir: homedir() });
   }
   ensurePackagedUserShellPath({

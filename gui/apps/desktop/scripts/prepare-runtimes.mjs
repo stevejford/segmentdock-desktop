@@ -10,13 +10,21 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../.bundled-runtimes/", import.meta.url));
 const gitCommit = "67ad42147a7acc2af6074753ebd03d904476118f";
 const pythonRelease = "https://github.com/astral-sh/python-build-standalone/releases/download/20260510/";
-const archives = [
-  ["python.tar.gz", pythonRelease + "cpython-3.12.13+20260510-aarch64-apple-darwin-install_only_stripped.tar.gz", "55bc1a5edbc8ac4da0081f4f5731ed2d1ed10c57cb37a820b2a0dbc7cad742e9"],
-  ["python-full.tar.zst", pythonRelease + "cpython-3.12.13+20260510-aarch64-apple-darwin-pgo+lto-full.tar.zst", "0750a735a09181ce203fb357df7221eab78d8ff4372d5cb6d58a2053765befdb"],
-  ["git.tar.gz", "https://github.com/desktop/dugite-native/releases/download/v2.53.0-4/dugite-native-v2.53.0-4098283-macOS-arm64.tar.gz", "f9dc64635a5b62fbd7ad95db73268bbb8912255ac516d65d37bf7af22fcb8ffe"],
-  ["git-source.tar.gz", `https://github.com/git/git/archive/${gitCommit}.tar.gz`, "89b73762be55037144c92eaf5d0657b644330770f66c584c1ba2e7b90b6218cf"],
-  ["git-build-source.tar.gz", "https://github.com/desktop/dugite-native/archive/refs/tags/v2.53.0-4.tar.gz", "6600bdf3c7e2cbb127ac63d9d38da3a91267610c6034ecb8ff73e94f89508f33"],
-];
+export function runtimeArchives(platform = process.platform, hostArch = process.arch, targetArch = hostArch) {
+  if (platform !== "darwin" || !["arm64", "x64"].includes(hostArch)) {
+    throw new Error("Bundled runtimes require an Intel or Apple Silicon macOS build host.");
+  }
+  if (targetArch !== hostArch) throw new Error(`Bundled runtimes require a same-architecture build host (${hostArch}); requested ${targetArch}.`);
+  const intel = hostArch === "x64";
+  const pythonArch = intel ? "x86_64" : "aarch64";
+  return [
+    ["python.tar.gz", pythonRelease + `cpython-3.12.13+20260510-${pythonArch}-apple-darwin-install_only_stripped.tar.gz`, intel ? "6bab7fa97d4f2ddba86da0e05acff66c53b5edaca1df8edcf00ddca785a9c59b" : "55bc1a5edbc8ac4da0081f4f5731ed2d1ed10c57cb37a820b2a0dbc7cad742e9"],
+    ["python-full.tar.zst", pythonRelease + `cpython-3.12.13+20260510-${pythonArch}-apple-darwin-pgo+lto-full.tar.zst`, intel ? "9be14730abd1e9fa0a2b3b96e74bb271a08484063225357076bd5134773ca78a" : "0750a735a09181ce203fb357df7221eab78d8ff4372d5cb6d58a2053765befdb"],
+    ["git.tar.gz", `https://github.com/desktop/dugite-native/releases/download/v2.53.0-4/dugite-native-v2.53.0-4098283-macOS-${hostArch}.tar.gz`, intel ? "ae6686718aa34f4140424db16b92a47dcffd6d1f312eb8b5f3b267f7404e2680" : "f9dc64635a5b62fbd7ad95db73268bbb8912255ac516d65d37bf7af22fcb8ffe"],
+    ["git-source.tar.gz", `https://github.com/git/git/archive/${gitCommit}.tar.gz`, "89b73762be55037144c92eaf5d0657b644330770f66c584c1ba2e7b90b6218cf"],
+    ["git-build-source.tar.gz", "https://github.com/desktop/dugite-native/archive/refs/tags/v2.53.0-4.tar.gz", "6600bdf3c7e2cbb127ac63d9d38da3a91267610c6034ecb8ff73e94f89508f33"],
+  ];
+}
 
 async function checksum(path) {
   const hash = createHash("sha256");
@@ -42,10 +50,8 @@ async function download([name, url, sha256]) {
   }
 }
 
-export async function prepareRuntimes() {
-  if (process.platform !== "darwin" || process.arch !== "arm64") {
-    throw new Error("Bundled runtimes require an Apple Silicon macOS build host.");
-  }
+export async function prepareRuntimes(targetArch = process.arch) {
+  const archives = runtimeArchives(process.platform, process.arch, targetArch);
   await mkdir(root, { recursive: true });
   await Promise.all(archives.map(download));
   for (const name of ["python", "git", "git-extract"]) {

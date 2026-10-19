@@ -6,10 +6,10 @@ import {
 type DesktopReleaseChannel = "latest" | "nightly";
 
 export const CLOUDROOM_UPDATE_BASE_URL =
-  "https://github.com/davidondrej/cloudroom-gui/releases/latest/download/";
+  "https://downloads.segmentdock.com/";
 
 interface DesktopReleaseInfo {
-  applicationName: "Cloudroom" | "Cloudroom Nightly";
+  applicationName: "SegmentDock" | "SegmentDock Nightly";
   channel: DesktopReleaseChannel;
   iconFileName: "icon.png" | "icon-nightly.png";
   releaseTag: "desktop-latest" | "desktop-nightly";
@@ -23,7 +23,7 @@ export function createDesktopReleaseInfo(
   const releaseTag = nightly ? "desktop-nightly" : "desktop-latest";
 
   return {
-    applicationName: nightly ? "Cloudroom Nightly" : "Cloudroom",
+    applicationName: nightly ? "SegmentDock Nightly" : "SegmentDock",
     channel,
     iconFileName: nightly ? "icon-nightly.png" : "icon.png",
     releaseTag,

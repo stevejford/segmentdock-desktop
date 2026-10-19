@@ -1,0 +1,58 @@
+name: SegmentDock Mac test builds
+on:
+  push:
+    branches: [segmentdock-mac-test]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: segmentdock-mac-test
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: gui
+    env:
+      SEGMENTDOCK_TEST_BUILD: "1"
+      BB_CLOUDROOM_STAMP: "1"
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "22.23.2"
+      - name: Install pnpm
+        run: npm install --global pnpm@9.15.0
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Set test build version
+        run: printf 'v107\n' > apps/desktop/.cloudroom-version
+      - name: Build runtime and check types
+        run: pnpm exec turbo run build typecheck --filter=bb-app --filter=@cloudroom/desktop --concurrency=2 --output-logs=errors-only
+      - name: Package native Mac app
+        working-directory: gui/apps/desktop
+        run: node scripts/run-electron-builder.mjs --mac dmg zip --${{ matrix.arch }} --ad-hoc --publish never
+      - name: Verify and record release
+        run: |
+          node scripts/verify-segmentdock-mac-release.mjs apps/desktop/release.noindex ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: SegmentDock-mac-${{ matrix.arch }}
+          path: |
+            gui/apps/desktop/release.noindex/*.dmg
+            gui/apps/desktop/release.noindex/*.zip
+            gui/apps/desktop/release.noindex/segmentdock-release-*.json
+          if-no-files-found: error
+          retention-days: 7

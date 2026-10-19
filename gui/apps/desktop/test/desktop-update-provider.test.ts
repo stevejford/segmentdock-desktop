@@ -7,10 +7,10 @@ import {
 describe("desktop update feed url", () => {
   it("gives each platform its own feed file inside one release tag", () => {
     expect(createDesktopUpdateFeedUrl("macos")).toBe(
-      "https://github.com/davidondrej/cloudroom-gui/releases/latest/download/desktop-version.json",
+      "https://downloads.segmentdock.com/desktop-version.json",
     );
     expect(createDesktopUpdateFeedUrl("linux")).toBe(
-      "https://github.com/davidondrej/cloudroom-gui/releases/latest/download/desktop-version-linux.json",
+      "https://downloads.segmentdock.com/desktop-version-linux.json",
     );
   });
 });
