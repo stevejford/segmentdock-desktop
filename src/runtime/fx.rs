@@ -8,7 +8,7 @@ use tokio::process::Command;
 pub(super) const FX: cursor::Flavor = cursor::Flavor {
     harness: "fx",
     name: "fx",
-    native_path: |home, id| home.join("sessions").join(id).join("session.json"),
+    native_path: |home, id| Ok(home.join("sessions").join(id).join("session.json")),
     valid_id,
     capture: false,
     notices: &["[context] ", "skill discovery warning: "],
@@ -156,7 +156,7 @@ pub(super) fn validate(
     identity: super::files::Identity,
 ) -> io::Result<()> {
     let root = profile.home.join("sessions");
-    if !valid_id(&saved.id) || saved.path != (FX.native_path)(&profile.home, &saved.id) {
+    if !valid_id(&saved.id) || saved.path != (FX.native_path)(&profile.home, &saved.id)? {
         return Err(io::Error::other(
             "fx native path does not match its session",
         ));

@@ -27,6 +27,7 @@ mod files;
 mod fx;
 mod hermes;
 pub(crate) mod linux;
+pub(crate) mod omp;
 mod opencode;
 mod pi;
 pub(crate) mod pi_auth;
@@ -51,6 +52,7 @@ pub enum Kind {
     OpenCode,
     Hermes,
     Devin,
+    Omp,
 }
 impl Kind {
     /// Harnesses that accept a per-turn `fast` service tier. Claude Fast stays off (ADR 0133).
@@ -536,6 +538,17 @@ impl Handle {
                 None,
                 None,
             ),
+            Kind::Omp => (
+                omp::command(config, &profile)?,
+                Box::new(cursor::Protocol::new(
+                    config,
+                    &profile,
+                    resume.as_ref(),
+                    omp::OMP,
+                )),
+                None,
+                None,
+            ),
             Kind::Pi => {
                 let (command, path, helper) = pi::command(
                     config,
@@ -636,7 +649,7 @@ impl Handle {
     pub fn capabilities(&self) -> Value {
         if matches!(
             self.kind,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp
         ) {
             return cursor::capabilities(self.kind);
         }
@@ -656,6 +669,7 @@ impl Handle {
             Kind::OpenCode => opencode::start(&startup).await,
             Kind::Hermes => hermes::start(&startup).await,
             Kind::Devin => devin::start(&startup).await,
+            Kind::Omp => omp::start(&startup).await,
         }
     }
     /// Starts a `spawn_fork` harness and returns the side chat's new native ID.
@@ -687,7 +701,7 @@ impl Handle {
             Kind::Codex => codex::send(self, request, input).await.map(|()| Vec::new()),
             Kind::Pi => pi::send(self, request, input).await.map(|()| Vec::new()),
             Kind::Claude => claude::send(self, request, input).await,
-            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 cursor::send(self, request, input)
                     .await
                     .map(|()| Vec::new())
@@ -707,7 +721,7 @@ impl Handle {
             Kind::Codex => codex::steer(self, state, text).await,
             Kind::Pi => pi::steer(self, request, text).await,
             Kind::Claude => claude::steer(self, request, text).await,
-            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 cursor::steer(self, request, text).await
             }
             Kind::Fx => fx::steer(self, request, text).await,
@@ -718,7 +732,7 @@ impl Handle {
             Kind::Codex => codex::compact(self).await,
             Kind::Pi => pi::compact(self).await,
             Kind::Claude => claude::compact(self).await,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "ACP compaction is not supported",
@@ -743,9 +757,12 @@ impl Handle {
             Kind::Claude => Err(io::Error::other(
                 "Claude rewind requires native process replacement",
             )),
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => Err(
-                io::Error::new(io::ErrorKind::InvalidInput, "ACP rewind is not supported"),
-            ),
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
+                Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "ACP rewind is not supported",
+                ))
+            }
         }
     }
     pub fn rewind_replacement(
@@ -824,7 +841,9 @@ impl Handle {
                 .filter(|usage| !usage.is_null())),
             Kind::Pi => pi::usage(self).await,
             Kind::Claude => Ok(Some(self.process.progress.borrow().last_usage.clone())),
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => Ok(None),
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
+                Ok(None)
+            }
         }
     }
     pub async fn interrupt(&self, request: &str) -> io::Result<()> {
@@ -839,7 +858,7 @@ impl Handle {
             Kind::Codex => codex::interrupt(self, state).await,
             Kind::Pi => pi::interrupt(self, request).await,
             Kind::Claude => claude::interrupt(self, request).await,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 cursor::interrupt(self, state).await
             }
         }
@@ -849,7 +868,7 @@ impl Handle {
             Kind::Codex => codex::notice(self, text).await,
             Kind::Pi => pi::notice(self, text).await,
             Kind::Claude => claude::notice(self, text).await,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 Err(io::Error::new(
                     io::ErrorKind::Unsupported,
                     "ACP context-only notices are unavailable",
@@ -895,6 +914,7 @@ pub fn check_resume_history(
         Kind::OpenCode => return opencode::validate(profile, saved, identity),
         Kind::Hermes => return hermes::validate(profile, saved, identity),
         Kind::Devin => return devin::validate(profile, saved, identity),
+        Kind::Omp => return omp::validate(profile, saved, identity),
         _ => {}
     }
     let file = files::open(
@@ -934,6 +954,7 @@ pub fn recover_records(
             hermes::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid)))
         }
         Kind::Devin => devin::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
+        Kind::Omp => omp::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
         Kind::Codex => codex::recover(
             profile,
             saved,
@@ -973,7 +994,7 @@ pub fn checkpoint(
         Kind::Codex | Kind::Claude => files::checkpoint(previous, data, native),
         Kind::Pi => pi::checkpoint(data, native),
         Kind::Cursor => cursor::checkpoint(previous, data, native),
-        Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin => {
+        Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
             Err(io::Error::other("ACP stream has no native records"))
         }
     }

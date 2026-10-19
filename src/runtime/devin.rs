@@ -8,7 +8,7 @@ use tokio::process::Command;
 pub(super) const DEVIN: cursor::Flavor = cursor::Flavor {
     harness: "devin",
     name: "Devin",
-    native_path: |home, _| home.join(DATABASE),
+    native_path: |home, _| Ok(home.join(DATABASE)),
     valid_id,
     capture: false,
     notices: &[],

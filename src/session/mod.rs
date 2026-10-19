@@ -325,6 +325,7 @@ pub struct Manager {
     codex_models: tokio::sync::Mutex<Option<(Instant, Vec<runtime::Model>)>>,
     claude_models: tokio::sync::Mutex<Option<(Instant, Vec<runtime::Model>)>>,
     cursor_models: tokio::sync::Mutex<Option<(Instant, Vec<runtime::Model>)>>,
+    omp_models: tokio::sync::Mutex<Option<(Instant, Vec<runtime::Model>)>>,
     codex_auth: runtime::auth::CodexAuth,
     claude_auth: Arc<runtime::claude_auth::ClaudeAuth>,
     claude_login: runtime::claude_login::ClaudeLogin,
@@ -458,6 +459,7 @@ impl Manager {
             codex_models: tokio::sync::Mutex::new(None),
             claude_models: tokio::sync::Mutex::new(None),
             cursor_models: tokio::sync::Mutex::new(None),
+            omp_models: tokio::sync::Mutex::new(None),
             codex_auth: runtime::auth::CodexAuth::default(),
             claude_auth: Arc::new(runtime::claude_auth::ClaudeAuth::default()),
             claude_login: runtime::claude_login::ClaudeLogin::default(),
@@ -682,7 +684,10 @@ impl Manager {
         reasoning: &str,
     ) -> Result<()> {
         let supported = match kind {
-            runtime::Kind::Codex | runtime::Kind::Claude | runtime::Kind::Cursor => {
+            runtime::Kind::Codex
+            | runtime::Kind::Claude
+            | runtime::Kind::Cursor
+            | runtime::Kind::Omp => {
                 let selected = model.unwrap_or(&self.config.harnesses[&kind].model);
                 self.reasoning_supported(kind, selected, reasoning).await?
             }
@@ -837,7 +842,10 @@ impl Manager {
             command: "start".into(),
             input,
             state: "accepted".into(),
-            model: Some(model.unwrap_or_else(|| self.config.harnesses[&kind].model.clone())),
+            // OMP's default is selected by its native registry. Completing this receipt
+            // must not overwrite the concrete model captured during ACP initialization.
+            model: Some(model.unwrap_or_else(|| self.config.harnesses[&kind].model.clone()))
+                .filter(|model| kind != runtime::Kind::Omp || model != "default"),
             provider: provider.or_else(|| self.config.harnesses[&kind].provider.clone()),
             workspace: Some(workspace),
             error: None,

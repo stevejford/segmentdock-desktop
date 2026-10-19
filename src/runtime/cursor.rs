@@ -23,7 +23,7 @@ pub(super) struct Flavor {
     pub harness: &'static str,
     pub name: &'static str,
     /// Where the agent keeps a session, from its home and session ID, when Core does not capture it.
-    pub native_path: fn(&Path, &str) -> PathBuf,
+    pub native_path: fn(&Path, &str) -> io::Result<PathBuf>,
     pub valid_id: fn(&str) -> bool,
     pub capture: bool,
     /// Diagnostics the agent sends as message text; never part of the reply.
@@ -36,7 +36,7 @@ pub(super) struct Flavor {
 pub(super) const CURSOR: Flavor = Flavor {
     harness: "cursor",
     name: "Cursor",
-    native_path: |home, id| home.join("chats").join(id).join("meta.json"),
+    native_path: |home, id| Ok(home.join("chats").join(id).join("meta.json")),
     valid_id,
     capture: true,
     notices: &[],
@@ -469,11 +469,23 @@ impl Adapter for Protocol {
                 self.capture.id = Some(id.clone());
                 path
             } else {
-                (self.flavor.native_path)(&self.home, &id)
+                (self.flavor.native_path)(&self.home, &id)?
             };
             self.expected = Some(id.clone());
             state.native = Some(id.clone());
             events.push(self.record("native_identity", json!({"id":id,"path":path})));
+        }
+        // OMP's native model selector includes its provider. Preserve the actual selection,
+        // including a native default, so a restored session cannot silently change models.
+        if self.flavor.harness == "omp" {
+            let options = if value["method"] == "session/update" {
+                &value["params"]["update"]
+            } else {
+                &value["result"]
+            };
+            if let Some(model) = option_value(options, "model") {
+                state.model = Some(model.to_owned());
+            }
         }
         if value["method"] == "session/update" && self.prompt.is_some() {
             if value["params"]["sessionId"].as_str() != state.native.as_deref() {

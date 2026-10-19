@@ -85,6 +85,7 @@ impl Manager {
             runtime::Kind::Codex => &self.codex_models,
             runtime::Kind::Claude => &self.claude_models,
             runtime::Kind::Cursor => &self.cursor_models,
+            runtime::Kind::Omp => &self.omp_models,
             _ => return Err(Error::Conflict("model catalog unavailable")),
         };
         let mut cached = cache.lock().await;
@@ -95,6 +96,8 @@ impl Manager {
         }
         let result = if kind == runtime::Kind::Cursor {
             runtime::cursor_models::list(&self.config, &self.storage).await
+        } else if kind == runtime::Kind::Omp {
+            runtime::omp::models(&self.config, &self.storage).await
         } else {
             let (result, exit) = runtime::models(&self.config, kind).await;
             if let Some(runtime::Event::Exited {
@@ -142,22 +145,25 @@ impl Manager {
                 | runtime::Kind::Fx
                 | runtime::Kind::OpenCode
                 | runtime::Kind::Hermes
-                | runtime::Kind::Devin => {
+                | runtime::Kind::Devin
+                | runtime::Kind::Omp => {
                     let capabilities = runtime::cursor::capabilities(*kind);
                     for (key, value) in capabilities.as_object().unwrap() {
                         harness[key] = value.clone();
                     }
-                    harness["reasoning_levels"] = json!(match kind {
-                        runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS,
-                        runtime::Kind::Hermes => runtime::HERMES_REASONING_LEVELS,
-                        runtime::Kind::Devin => runtime::DEVIN_REASONING_LEVELS,
-                        _ => runtime::PI_REASONING_LEVELS,
-                    });
+                    if *kind != runtime::Kind::Omp {
+                        harness["reasoning_levels"] = json!(match kind {
+                            runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS,
+                            runtime::Kind::Hermes => runtime::HERMES_REASONING_LEVELS,
+                            runtime::Kind::Devin => runtime::DEVIN_REASONING_LEVELS,
+                            _ => runtime::PI_REASONING_LEVELS,
+                        });
+                    }
                     // Cursor's print mode has no image input; Cursor and OpenCode open images from the attached path.
                     harness["attachments"] =
                         json!({"images":*kind != runtime::Kind::Fx,"files":true});
                     harness["provider_selection"] = json!(false);
-                    if *kind == runtime::Kind::Cursor {
+                    if matches!(kind, runtime::Kind::Cursor | runtime::Kind::Omp) {
                         harness["models"] = if self.storage.blocks() {
                             Value::Null
                         } else {
@@ -208,6 +214,7 @@ impl Manager {
                     | runtime::Kind::OpenCode
                     | runtime::Kind::Hermes
                     | runtime::Kind::Devin
+                    | runtime::Kind::Omp
             ) && session.reasoning.as_deref() != Some(reasoning)
             {
                 return Err(Error::Conflict("invalid reasoning effort"));
@@ -221,7 +228,10 @@ impl Manager {
             (session.harness, model)
         };
         let supported = match kind {
-            runtime::Kind::Codex | runtime::Kind::Claude | runtime::Kind::Cursor => {
+            runtime::Kind::Codex
+            | runtime::Kind::Claude
+            | runtime::Kind::Cursor
+            | runtime::Kind::Omp => {
                 let selected = model.ok_or(Error::Conflict("invalid model"))?;
                 self.reasoning_supported(kind, &selected, reasoning).await?
             }

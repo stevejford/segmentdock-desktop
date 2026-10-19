@@ -84,6 +84,7 @@ impl Config {
             "opencode" => Kind::OpenCode,
             "hermes" => Kind::Hermes,
             "devin" => Kind::Devin,
+            "omp" => Kind::Omp,
             _ => return Err(io::Error::other("unsupported CLOUDROOM_HARNESS")),
         };
         let account_home: PathBuf = required("CLOUDROOM_ACCOUNT_HOME")?.into();
@@ -152,6 +153,7 @@ impl Config {
             (Kind::OpenCode, "opencode", ".local/share/opencode"),
             (Kind::Hermes, "hermes", ".hermes"),
             (Kind::Devin, "devin", ".local/share/devin"),
+            (Kind::Omp, "omp", ".omp/agent"),
         ] {
             let home = account_home.join(home);
             let binary = [

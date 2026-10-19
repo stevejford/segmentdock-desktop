@@ -8,7 +8,7 @@ use tokio::process::Command;
 pub(super) const OPENCODE: cursor::Flavor = cursor::Flavor {
     harness: "opencode",
     name: "OpenCode",
-    native_path: |home, _| home.join(DATABASE),
+    native_path: |home, _| Ok(home.join(DATABASE)),
     valid_id,
     capture: false,
     notices: &[],

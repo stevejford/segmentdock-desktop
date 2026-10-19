@@ -137,13 +137,14 @@ impl Manager {
 }
 
 /// Harnesses a cloud agent may start as a child thread; the app has no Cloud thread type for the others.
-pub(super) const CHILD_HARNESSES: [runtime::Kind; 6] = [
+pub(super) const CHILD_HARNESSES: [runtime::Kind; 7] = [
     runtime::Kind::Codex,
     runtime::Kind::Claude,
     runtime::Kind::Pi,
     runtime::Kind::OpenCode,
     runtime::Kind::Hermes,
     runtime::Kind::Devin,
+    runtime::Kind::Omp,
 ];
 pub(super) const FINISHED: [&str; 5] = [
     "completed",
