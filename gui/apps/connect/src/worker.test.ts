@@ -78,17 +78,19 @@ function serveMac(ws: ClientWebSocket): void {
       return;
     }
     if (frame.type !== "open-http") return;
+    const document = frame.path.startsWith("/brand-head");
+    const documentBody = `<html><head><link rel="manifest" href="/manifest.webmanifest?existing=1&v=room"><script nonce="kept">document.getElementById("app-manifest").href="/manifest"+""+".webmanifest?v=room";</script><script src="/assets/unchanged.js"></script></head><body><a href="/manifest.webmanifest?v=room">unchanged</a></body></html>`;
     const manifest = /^\/manifest[\w-]*\.webmanifest(?:\?|$)/.test(frame.path);
     send({
       type: "resp-head",
       streamId: frame.streamId,
       status: 200,
-      headers: [["content-type", "text/plain"], ["cache-control", "no-store"]],
+      headers: [["content-type", document ? "text/html" : "text/plain"], ["cache-control", "no-store"], ...(document && frame.path.includes("hash") ? [["content-security-policy", "script-src 'sha256-unchanged'"]] as [string,string][] : [])],
     });
     send({
       type: "body-chunk",
       streamId: frame.streamId,
-      data: new TextEncoder().encode(manifest ? JSON.stringify({ name: "Cloudroom mobile app", start_url: "/", scope: "/" }) : `mac:${frame.target ?? "app"}:${frame.path}`),
+      data: new TextEncoder().encode(document ? documentBody : manifest ? JSON.stringify({ name: "Cloudroom mobile app", start_url: "/", scope: "/" }) : `mac:${frame.target ?? "app"}:${frame.path}`),
     });
     send({ type: "body-end", streamId: frame.streamId });
   });
@@ -187,6 +189,23 @@ describe("Cloudroom Connect relay", () => {
     expect(await response.json()).toMatchObject({ name: "SegmentDock", theme_color: "#00D4F5", start_url: "/", scope: "/" });
     expect(seen.at(-1)!.headers["if-none-match"]).toBeUndefined();
     expect(seen.at(-1)!.headers["if-modified-since"]).toBeUndefined();
+  });
+
+  it("versions only installation metadata without changing CSP, scripts or unrelated links", async () => {
+    const cookie = await signInPhone();
+    const response = await fetchRelay(`https://${handle}.${BASE}/brand-head`, { headers: { ...HTML, cookie, "if-none-match": '"old-head"', "accept-encoding": "gzip, br" } });
+    const html = await response.text();
+    expect(html).toContain('manifest.webmanifest?existing=1&v=segmentdock-four-v1');
+    expect(html).toContain('".webmanifest?v=segmentdock-four-v1"');
+    expect(html).toContain('nonce="kept"');
+    expect(html).toContain('<script src="/assets/unchanged.js">');
+    expect(html).toContain('<a href="/manifest.webmanifest?v=room">');
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(seen.at(-1)!.headers["accept-encoding"]).toBe("identity");
+    expect(seen.at(-1)!.headers["if-none-match"]).toBeUndefined();
+    const protectedResponse = await fetchRelay(`https://${handle}.${BASE}/brand-head?hash=1`, { headers: { ...HTML, cookie } });
+    expect(protectedResponse.headers.get("content-security-policy")).toBe("script-src 'sha256-unchanged'");
+    expect(await protectedResponse.text()).toContain('".webmanifest?v=room"');
   });
 
   it("asks the website who the Mac belongs to before registering it", async () => {

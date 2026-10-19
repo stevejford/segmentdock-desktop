@@ -1,3 +1,4 @@
+import { mobileDocument } from "./mobile-document.js";
 import { MOBILE_BRAND_ICONS, mobileBrandAsset } from "./mobile-brand-assets.js";
 import { serveWithCache } from "./cache.js";
 import { codePage, messagePage, offlinePage } from "./pages.js";
@@ -374,19 +375,21 @@ async function visitor(
   }
 
   const manifest = target === null && request.method === "GET" && /^\/manifest[\w-]*\.webmanifest$/.test(url.pathname);
+  const document = target === null && request.method === "GET" && wantsHtml(request);
+  const unconditional = manifest || document;
   const forwarded = new Headers(request.headers);
-  if (manifest) { forwarded.delete("if-none-match"); forwarded.delete("if-modified-since"); }
-  const sourceRequest = manifest ? new Request(request, { headers: forwarded }) : request;
+  if (unconditional) { forwarded.delete("if-none-match"); forwarded.delete("if-modified-since"); forwarded.set("accept-encoding", "identity"); }
+  const sourceRequest = unconditional ? new Request(request, { headers: forwarded }) : request;
   const doRequest = requestForTunnelDo(sourceRequest, target);
   if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
     return stub.fetch(doRequest);
   }
   const { response } = await serveWithCache(
     sourceRequest,
-    target === null ? server.handle : `${server.handle}--${target}`,
+    target === null ? server.handle + (unconditional ? ":mobile-brand-v1" : "") : `${server.handle}--${target}`,
     ctx,
     (init) => {
-      if (init === undefined || manifest) return stub.fetch(doRequest);
+      if (init === undefined || unconditional) return stub.fetch(doRequest);
       const headers = new Headers(doRequest.headers);
       headers.set("if-none-match", init.ifNoneMatch);
       return stub.fetch(new Request(doRequest, { headers }));
@@ -401,7 +404,7 @@ async function visitor(
   }
   return target === null && /^\/manifest[\w-]*\.webmanifest$/.test(url.pathname)
     ? mobileManifest(response)
-    : response;
+    : target === null ? mobileDocument(response, request.url) : response;
 }
 
 export default {
