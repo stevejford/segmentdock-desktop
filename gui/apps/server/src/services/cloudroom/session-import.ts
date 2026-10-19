@@ -19,7 +19,7 @@ import { parseStoredEvent } from "../threads/thread-data.js";
 import { createClientTurnRequestId } from "../threads/thread-events.js";
 import { waitForStart } from "./bb-import.js";
 import { createMoreThread, isMoreHarness, moreSessions, moreTurns, type MoreHarness } from "./session-import-more.js";
-import { codexSessions, stageCodexSession, type CodexSource } from "./session-import-codex.js";
+import { codexTurns, codexSessions, stageCodexSession, type CodexSource } from "./session-import-codex.js";
 
 export type SessionHarness = "claude-code" | "codex" | MoreHarness;
 export interface NativeSession { harness: SessionHarness; id: string; title: string; cwd: string; updatedAt: number; source?: CodexSource; cwdAvailable?: boolean }
@@ -89,18 +89,36 @@ export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
   const thread = getThread(deps.db, threadId)!;
   const receipt = deps.db.select({ sequence: events.sequence }).from(events).where(and(eq(events.threadId, threadId), eq(events.type, "system/operation"), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all();
   const boundary = Math.min(...receipt.map((row) => row.sequence));
-  const rows = deps.db.select().from(events).where(and(eq(events.threadId, threadId), eq(events.type, "client/turn/requested"), sql`${events.sequence} < ${boundary}`)).all();
+  const rows = deps.db.select().from(events).where(and(eq(events.threadId, threadId), eq(events.type, "client/turn/requested"), sql`${events.sequence} < ${boundary}`)).orderBy(events.sequence).all();
   const updates: { id: string; before: string; after: string }[] = [];
   let restored = 0;
   const unavailable = new Set<string>();
+  const occurrences = new Map<string, number>();
+  let native: Map<string, NativeAttachment[][]> | null = null;
   for (const row of rows) {
     const payload = JSON.parse(row.data);
     const text = payload.input?.filter((part: PromptInput) => part.type === "text").map((part: { text: string }) => part.text).join("\n") ?? "";
-    const copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, [], payload.input);
+    const originalText = payload.input?.find((part: PromptInput) => part.type === "text")?.text ?? "";
+    const occurrence = occurrences.get(originalText) ?? 0;
+    occurrences.set(originalText, occurrence + 1);
+    let copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, [], payload.input);
+    const previousNote = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
+    if (copied.unavailable.some((name) => /\.(png|jpg|jpeg|gif|webp)$/i.test(name))) {
+      if (!native) {
+        native = new Map();
+        const source = codexImportSource(deps, threadId)!;
+        const session = (await codexSessions()).find((entry) => entry.id === source.id && entry.path === source.path && (entry.source?.accountId ?? null) === source.accountId);
+        if (session) for (const turn of await codexTurns(session.path)) native.set(turn.text, [...native.get(turn.text) ?? [], turn.attachments ?? []]);
+      }
+      const embedded = native.get(originalText)?.[occurrence];
+      if (embedded?.length) copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, embedded, payload.input);
+    }
     const additions = copied.input.filter((part) => !payload.input.some((existing: PromptInput) => "path" in existing && "path" in part && existing.path === part.path));
     for (const name of copied.unavailable) unavailable.add(name);
     const note = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
-    if (!additions.length && (!note || text.includes(note))) continue;
+    const clearedNote = previousNote && previousNote !== note && payload.input.some((part: PromptInput, index: number) => index > 0 && part.type === "text" && part.text === previousNote);
+    if (!additions.length && !clearedNote && (!note || text.includes(note))) continue;
+    if (clearedNote) payload.input = payload.input.filter((part: PromptInput, index: number) => !(index > 0 && part.type === "text" && part.text === previousNote));
     payload.input.push(...additions);
     if (note && !text.includes(note)) payload.input.push({ type: "text", text: note, mentions: [] });
     const after = JSON.stringify(payload);

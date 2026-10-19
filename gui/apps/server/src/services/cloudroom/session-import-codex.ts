@@ -5,7 +5,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
-import type { NativeAttachment } from "./session-import-attachments.js";
+import { messageAttachments, type NativeAttachment } from "./session-import-attachments.js";
 import { compact, headLines, mapLimit, readLines, shorten, type Found, type Line, type Turn } from "./session-import.js";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,12 +114,15 @@ function collector() {
       const attachments: NativeAttachment[] = Array.isArray(payload.content) ? payload.content.flatMap((part: Line): NativeAttachment[] => {
         if (part.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("data:image/")) {
           const extension = part.image_url.match(/^data:image\/(png|jpeg|gif|webp);/)?.[1] ?? "image";
-          return [{ path: `embedded-image.${extension}`, image: true, dataUrl: part.image_url }];
+          return [{ path: `embedded-${createHash("sha256").update(part.image_url).digest("hex").slice(0, 16)}.${extension}`, image: true, dataUrl: part.image_url }];
         }
         const path = part.type === "local_image" ? part.path : part.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("file://") ? new URL(part.image_url).pathname : null;
         return typeof path === "string" ? [{ path, image: true }] : [];
       }) : [];
       const text = content(payload.content) ?? (attachments.length ? "Attached files" : null);
+      const embedded = attachments.filter((entry) => entry.dataUrl);
+      const imagePaths = messageAttachments(text ?? "").filter((entry) => /\.(png|jpg|jpeg|gif|webp)$/i.test(entry.path));
+      if (embedded.length && embedded.length === imagePaths.length) embedded.forEach((entry, index) => { entry.path = imagePaths[index]!.path; });
       if (role && text) response.push({ role, text, at, model, order, attachments, ...(typeof payload.id === "string" ? { id: payload.id } : {}) });
     }
   };
@@ -151,7 +154,7 @@ function messages(lines: Iterable<Line>): Message[] {
   return state.values();
 }
 
-async function codexTurns(path: string): Promise<Turn[]> {
+export async function codexTurns(path: string): Promise<Turn[]> {
   const state = collector();
   for await (const line of readLines(path)) state.add(line);
   const turns: Turn[] = [];

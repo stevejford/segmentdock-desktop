@@ -27,12 +27,12 @@ export function messageAttachments(text: string): NativeAttachment[] {
 export async function importMessageAttachments(dataDir: string, projectId: string, text: string, explicit: NativeAttachment[] = [], existing: PromptInput[] = []): Promise<{ input: PromptInput[]; unavailable: string[] }> {
   const input: PromptInput[] = [];
   const unavailable: string[] = [];
-  const unique = new Map([...messageAttachments(text), ...explicit].map((entry) => [entry.dataUrl ? createHash("sha256").update(entry.dataUrl).digest("hex") : entry.path, entry]));
+  const unique = new Map([...messageAttachments(text), ...explicit].map((entry) => [entry.path, entry]));
   if (unique.size > 100) unavailable.push(`${unique.size - 100} additional attachments (import limit)`);
   let total = 0;
   for (const entry of [...unique.values()].slice(0, 100)) {
     const name = basename(entry.path);
-    const prefix = `codex-${createHash("sha256").update(entry.dataUrl ?? entry.path).digest("hex").slice(0, 16)}-`;
+    const prefix = `codex-${createHash("sha256").update(entry.path).digest("hex").slice(0, 16)}-`;
     const retained = existing.find((part) => (part.type === "localFile" || part.type === "localImage") && part.path.startsWith(prefix));
     if (retained && "path" in retained && /^codex-[a-f0-9]{16}-[a-f0-9]{64}(\.[a-z0-9]{1,10})?$/.test(retained.path)) {
       const storedFile = await open(join(dataDir, "attachments", projectId, retained.path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null);
