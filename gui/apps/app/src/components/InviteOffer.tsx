@@ -85,10 +85,10 @@ export function InviteSidebarRow() {
   return (
     <div className="mt-2 border-t border-sidebar-border pt-2">
       <button type="button" onClick={() => open(true)} data-testid="settings-invite"
-        className="flex h-9 w-full items-center gap-2.5 rounded-md bg-[#00d4f5]/30 px-2 text-sm font-semibold text-sidebar-foreground hover:bg-[#00d4f5]/45 dark:bg-[#00d4f5]/8 dark:hover:bg-[#00d4f5]/15">
+        className="flex h-9 w-full items-center gap-2.5 rounded-md bg-[#f6821f]/30 px-2 text-sm font-semibold text-sidebar-foreground hover:bg-[#f6821f]/45 dark:bg-[#f6821f]/8 dark:hover:bg-[#f6821f]/15">
         <TicketIcon />
         Invite friends
-        {left > 0 && left <= 3 && <span className="ml-auto rounded bg-[#00d4f5] px-1.5 py-0.5 text-xs font-bold text-[#0e0d0b] ring-1 ring-black/15 dark:ring-0">{left} left</span>}
+        {left > 0 && left <= 3 && <span className="ml-auto rounded bg-[#f6821f] px-1.5 py-0.5 text-xs font-bold text-[#0e0d0b] ring-1 ring-black/15 dark:ring-0">{left} left</span>}
       </button>
     </div>
   );
@@ -112,14 +112,14 @@ export function InviteSettingsCard() {
           {left} left
         </span>
       )}
-      <button type="button" onClick={() => open(true)} className="h-8 shrink-0 rounded-md bg-[#00d4f5] px-3 text-xs font-semibold text-[#0e0d0b] hover:brightness-95">
+      <button type="button" onClick={() => open(true)} className="h-8 shrink-0 rounded-md bg-[#f6821f] px-3 text-xs font-semibold text-[#0e0d0b] hover:brightness-95">
         Invite a friend
       </button>
     </div>
   );
 }
 
-const INK = "#0e0d0b", LIME = "#00d4f5";
+const INK = "#0e0d0b", LIME = "#f6821f";
 const ROOT: CSSProperties = {
   background: `radial-gradient(900px 600px at 76% 52%, rgba(0,212,245,.12), transparent 60%), radial-gradient(700px 500px at 10% 0%, rgba(243,236,219,.06), transparent 60%), ${INK}`,
 };
@@ -250,7 +250,7 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
       className="fixed inset-0 z-50 overflow-hidden text-[#f3ecdb] max-md:h-(--bb-shell-height) max-md:overflow-y-auto outline-none duration-300 animate-in fade-in-0">
       <div className={cn("absolute inset-x-0 top-0 h-10", MACOS_WINDOW_DRAG_CLASS)} />
       <div className="absolute top-[13px] left-1/2 max-md:top-[calc(env(safe-area-inset-top)+10px)] flex -translate-x-1/2 gap-1.5">
-        {steps.map((_, index) => <span key={index} className={cn("h-[3px] w-11", index <= step ? "bg-[#00d4f5]" : "bg-[#2c2a24]")} />)}
+        {steps.map((_, index) => <span key={index} className={cn("h-[3px] w-11", index <= step ? "bg-[#f6821f]" : "bg-[#2c2a24]")} />)}
       </div>
       <div className="flex h-full items-center max-md:h-auto max-md:min-h-full max-md:flex-col max-md:justify-center max-md:pt-[calc(env(safe-area-inset-top)+32px)] max-md:pb-[calc(env(safe-area-inset-bottom)+28px)]">
         <div className="w-[44%] shrink-0 pr-8 pl-[8.5%] max-md:w-full max-md:px-7">
@@ -258,7 +258,7 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
             <BbLogo className="size-[22px]" />
             {data.inviteOnly ? "Cloudroom · invite-only" : "SegmentDock · open sign-up"}
           </div>
-          <h1 className="mt-7 font-serif text-[64px] max-md:mt-5 max-md:text-[42px] leading-[1.02] font-medium tracking-[-0.03em] [&_em]:text-[#00d4f5]">{current.title}</h1>
+          <h1 className="mt-7 font-serif text-[64px] max-md:mt-5 max-md:text-[42px] leading-[1.02] font-medium tracking-[-0.03em] [&_em]:text-[#f6821f]">{current.title}</h1>
           <p className="mt-5 max-w-[400px] text-lg text-[#bdb5a2] max-md:mt-3 max-md:text-base">{current.lede}</p>
           <div className="mt-10 flex items-center gap-6 max-md:mt-7">
             {current.actions}
@@ -302,7 +302,7 @@ function Ticket({ style, number, label, kicker = "Cloudroom · admit one", title
               stamp.ink
                 ? "top-10 right-6 size-24 -rotate-[18deg] border-[2.5px] border-[#1c1a15]/55 text-[11px] tracking-[0.14em] text-[#1c1a15]/60"
                 : stamp.sent ? "right-5 bottom-4 size-20 -rotate-[10deg] border-2 border-dashed border-[#1c1a15] bg-[#f3ecdb] text-[10px] tracking-[0.12em]"
-                : "right-5 bottom-4 size-[76px] -rotate-[14deg] border-2 border-[#1c1a15] bg-[#00d4f5] text-[10px] leading-tight tracking-[0.12em]")}>
+                : "right-5 bottom-4 size-[76px] -rotate-[14deg] border-2 border-[#1c1a15] bg-[#f6821f] text-[10px] leading-tight tracking-[0.12em]")}>
               {stamp.text === "UNUSED" ? "UN\nUSED" : stamp.text}
             </div>
           )}
@@ -319,7 +319,7 @@ function Stub({ number, code, state, line, on, onClick }: { number: string; code
   const used = state === "joined";
   return (
     <button type="button" onClick={onClick} aria-pressed={on}
-      className={cn("pointer-events-auto text-left drop-shadow-[0_14px_20px_rgba(0,0,0,.5)] transition-transform hover:-translate-y-0.5", on && "outline-2 outline-offset-4 outline-[#00d4f5]")}>
+      className={cn("pointer-events-auto text-left drop-shadow-[0_14px_20px_rgba(0,0,0,.5)] transition-transform hover:-translate-y-0.5", on && "outline-2 outline-offset-4 outline-[#f6821f]")}>
       <div className="flex h-[92px] w-[172px] text-[#1c1a15]" style={{ mask: STUB_NOTCHED }}>
         <div className={cn("grid w-11 shrink-0 place-items-center border-r-[1.5px] border-dashed border-[#b9ad8f] font-serif text-[17px] font-semibold", used ? "bg-[#c7bda3]" : "bg-[#e9dfc6]")}>{number}</div>
         <div className={cn("flex min-w-0 flex-1 flex-col justify-between p-3", used ? "bg-[#d3c9b0]" : "bg-[#f3ecdb]")}>
@@ -340,12 +340,12 @@ function Highlight({ children }: { children: ReactNode }) {
 function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
-      className="inline-flex h-[50px] items-center gap-2.5 bg-[#00d4f5] px-[30px] text-[15.5px] font-bold text-[#0e0d0b] transition-transform hover:brightness-95 enabled:hover:scale-105 disabled:opacity-60">
+      className="inline-flex h-[50px] items-center gap-2.5 bg-[#f6821f] px-[30px] text-[15.5px] font-bold text-[#0e0d0b] transition-transform hover:brightness-95 enabled:hover:scale-105 disabled:opacity-60">
       {children}
     </button>
   );
 }
 
 const Arrow = () => <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 8h10M9 4l4 4-4 4" /></svg>;
-const TicketIcon = ({ className = "text-[#0e0d0b] dark:text-[#00d4f5]" }: { className?: string }) => <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", className)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" /><path d="M13 5v2M13 11v2M13 17v2" /></svg>;
+const TicketIcon = ({ className = "text-[#0e0d0b] dark:text-[#f6821f]" }: { className?: string }) => <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", className)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" /><path d="M13 5v2M13 11v2M13 17v2" /></svg>;
 const CopyIcon = () => <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="5" y="5" width="8.5" height="8.5" /><path d="M2.5 10.5v-8h8" /></svg>;

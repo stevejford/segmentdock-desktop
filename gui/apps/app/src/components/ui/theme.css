@@ -418,8 +418,8 @@
   --popover-foreground: var(--ink);
   /* The chat input is the one surface lifted off the light-gray page. */
   --composer: oklch(1 0 0);
-  --primary: #00d4f5;
-  --primary-text: #006477;
+  --primary: #f6821f;
+  --primary-text: #994000;
   --primary-foreground: #000000;
   /* Subtle fill. secondary and accent share one low-emphasis step a touch more
    * prominent than the card; they stay separate tokens for their distinct
@@ -525,7 +525,7 @@
   --pill-foreground: var(--ink);
   --pill-icon: var(--ink);
   --pill-shadow: 0 1px 1px 0 oklch(0.2 0 0 / 0.02);
-  --skill-mention-foreground: #006477;
+  --skill-mention-foreground: #994000;
   --pill-surface-selected: linear-gradient(
     to bottom,
     color-mix(in oklch, var(--ink) 11.8%, var(--canvas)),
@@ -671,7 +671,7 @@
   --popover-foreground: var(--ink);
   /* The chat input lifts to a lighter gray than the page. */
   --composer: color-mix(in oklch, var(--ink) 12%, var(--canvas));
-  --primary: #00d4f5;
+  --primary: #f6821f;
   --primary-text: var(--primary);
   --primary-foreground: #000000;
   /* Subtle fill: secondary and accent share one step; muted is a distinct step
@@ -760,7 +760,7 @@
   --pill-foreground: var(--ink);
   --pill-icon: var(--ink);
   --pill-shadow: 0 1px 1px 0 oklch(0 0 0 / 0.08);
-  --skill-mention-foreground: #00d4f5;
+  --skill-mention-foreground: #f6821f;
   --pill-surface-selected: linear-gradient(
     to bottom,
     color-mix(in oklch, var(--ink) 20.7%, var(--canvas)),

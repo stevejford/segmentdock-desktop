@@ -157,8 +157,8 @@ interface UnreadBadgeDot {
 
 export function getFaviconGlyphHref(): string {
   return import.meta.env.DEV
-    ? "/favicon-32x32-dev.png?v=segmentdock-four-v1"
-    : "/favicon-32x32.png?v=segmentdock-four-v1";
+    ? "/favicon-32x32-dev.png?v=segmentdock-four-v2"
+    : "/favicon-32x32.png?v=segmentdock-four-v2";
 }
 
 function getFaviconVariantSuffix(): string {
@@ -181,13 +181,13 @@ function getTintedAssetSuffix(colorPreference: FaviconColorPreference): string {
 }
 
 function getPwaManifestHref(colorPreference: FaviconColorPreference): string {
-  return `/manifest${getTintedAssetSuffix(colorPreference)}.webmanifest?v=segmentdock-four-v1`;
+  return `/manifest${getTintedAssetSuffix(colorPreference)}.webmanifest?v=segmentdock-four-v2`;
 }
 
 function getAppleTouchIconHref(
   colorPreference: FaviconColorPreference,
 ): string {
-  return `/apple-touch-icon${getTintedAssetSuffix(colorPreference)}.png?v=segmentdock-four-v1`;
+  return `/apple-touch-icon${getTintedAssetSuffix(colorPreference)}.png?v=segmentdock-four-v2`;
 }
 
 function applyInstallIconState(colorPreference: FaviconColorPreference): void {
@@ -288,7 +288,7 @@ async function applyFaviconState(state: FaviconRenderState): Promise<void> {
   const suffix = getFaviconVariantSuffix();
   const links = await Promise.all(
     FAVICON_SIZES.map(async (size): Promise<RenderedFaviconLink> => {
-      const baseHref = `/favicon-${size}x${size}${suffix}.png?v=segmentdock-four-v1`;
+      const baseHref = `/favicon-${size}x${size}${suffix}.png?v=segmentdock-four-v2`;
       const href = await createFaviconHref({
         badge: state.badge,
         baseHref,

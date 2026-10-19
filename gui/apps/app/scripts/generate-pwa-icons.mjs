@@ -16,7 +16,7 @@ const raw = {
   channels: 4,
 };
 const colors = {
-  default: "#00D4F5",
+  default: "#F6821F",
   red: "#e5484d",
   orange: "#f76b15",
   yellow: "#ffba18",
@@ -57,12 +57,13 @@ for (const color of Object.keys(colors)) {
   for (const size of [192, 512]) {
     await writeOrCheck(
       `icon-${size}${suffix}.png`,
-      await sharp(pixels, { raw }).resize(size, size).png().toBuffer(),
+      await sharp(pixels, { raw }).flatten({ background: "#080b0d" }).resize(size, size).png().toBuffer(),
     );
     const inset = Math.round(size * 0.14);
     await writeOrCheck(
       `icon-${size}-maskable${suffix}.png`,
       await sharp(pixels, { raw })
+        .flatten({ background: "#080b0d" })
         .resize(size - inset * 2, size - inset * 2)
         .extend({
           top: inset,
@@ -77,7 +78,7 @@ for (const color of Object.keys(colors)) {
   }
   await writeOrCheck(
     `apple-touch-icon${suffix}.png`,
-    await sharp(pixels, { raw }).resize(180, 180).png().toBuffer(),
+    await sharp(pixels, { raw }).flatten({ background: "#080b0d" }).resize(180, 180).png().toBuffer(),
   );
   if (suffix) {
     await writeOrCheck(

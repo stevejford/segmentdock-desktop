@@ -163,8 +163,8 @@ describe("theme.css neutral ramp", () => {
       };
 
       it("uses electric cyan for primary fills and theme-derived details", () => {
-        expect(variableValue(block, "primary")).toBe("#00d4f5");
-        expect(variableValue(block, "primary-text")).toBe(mode === "light" ? "#006477" : "var(--primary)");
+        expect(variableValue(block, "primary")).toBe("#f6821f");
+        expect(variableValue(block, "primary-text")).toBe(mode === "light" ? "#994000" : "var(--primary)");
         expect(variableValue(block, "primary-foreground")).toBe("#000000");
         expect(variableValue(block, "ring")).toBe("var(--primary)");
         expect(variableValue(block, "sidebar-ring")).toBe("var(--primary)");

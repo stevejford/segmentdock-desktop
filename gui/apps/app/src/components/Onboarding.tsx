@@ -48,7 +48,7 @@ function track(step: SetupStepId, action: "viewed" | "started" | "done" | "skipp
 const LATER = ["Your SegmentDock account", "Claude Code or Codex", "For private repos", "Last step"];
 const PALETTE = {
   "--ob-bg": "#faf7ef", "--ob-rail": "#f2ecde", "--ob-card": "#fffdf7", "--ob-line": "#e2dac6", "--ob-dash": "#c9bfa6",
-  "--ob-ink": "#29251e", "--ob-muted": "#7a7263", "--ob-lime": "#00d4f5", "--ob-ok": "#4d6b00", "--ob-green": "#17803f",
+  "--ob-ink": "#29251e", "--ob-muted": "#7a7263", "--ob-lime": "#f6821f", "--ob-ok": "#4d6b00", "--ob-green": "#17803f",
 } as CSSProperties;
 
 export function useSetupProgress() {
