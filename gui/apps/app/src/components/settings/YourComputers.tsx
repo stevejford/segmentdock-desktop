@@ -31,7 +31,7 @@ export function YourComputers() {
   return (
     <SettingsSection
       title="Your computers"
-      description="Every Mac signed in to this Cloudroom account. Open one to use its projects and threads from here."
+      description="Every computer signed in to this Cloudroom account. Open one to use its projects and threads from here."
       plain
     >
       <div className={SETTINGS_CARD_CLASS}>
@@ -57,7 +57,7 @@ export function YourComputers() {
                   <span className="min-w-0 truncate text-foreground">
                     {computer.name}
                   </span>
-                  {computer.self && <SettingsBadge>This Mac</SettingsBadge>}
+                  {computer.self && <SettingsBadge>This computer</SettingsBadge>}
                   {current && !computer.self && (
                     <SettingsBadge>On screen</SettingsBadge>
                   )}
@@ -125,7 +125,7 @@ export function ComputerFallbackBanner() {
           </>
         ) : (
           <>
-            <strong>{fallback.name} is offline.</strong> You're using this Mac
+            <strong>{fallback.name} is offline.</strong> You're using this computer
             until it's back.
           </>
         )}
@@ -138,7 +138,7 @@ export function ComputerFallbackBanner() {
         variant="ghost"
         onClick={() => void desktopApi.openComputer?.(null)}
       >
-        Use this Mac
+        Use this computer
       </Button>
     </div>
   );
