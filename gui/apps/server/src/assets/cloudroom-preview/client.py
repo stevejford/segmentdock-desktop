@@ -830,6 +830,15 @@ class MacJobs:
             threading.Timer(2, kill, (signal.SIGKILL,)).start()
 
 
+def port_name(core, port):
+    if not core.sandbox:
+        return str(port)
+    url = urllib.parse.urlsplit(core.url)
+    if url.path.rstrip('/') or url.port not in (None, 443 if url.scheme == 'https' else 80):
+        return f'{core.url.rstrip("/")}:{port}'
+    return f'{url.hostname}:{port}'
+
+
 def run(folder):
     tunnels = {}
     ports_file = folder / 'ports.json'
@@ -886,7 +895,7 @@ def run(folder):
                         if key in tunnels:
                             continue
                         port = key[1]
-                        name = f'{urllib.parse.urlsplit(core.url).hostname}:{port}' if core.sandbox else str(port)
+                        name = port_name(core, port)
                         local_port = ports.get(name, port)
                         if type(local_port) is not int or not 1024 <= local_port <= 65535:
                             local_port = port

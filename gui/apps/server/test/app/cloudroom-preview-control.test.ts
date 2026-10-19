@@ -137,3 +137,76 @@ finally:
     expect(result.status, result.stderr).toBe(0);
   },
 );
+
+it("retains separate sandbox preview ports when the helper restarts in a different discovery order", () => {
+  const result = spawnSync(
+    "python3",
+    [
+      "-B",
+      "-c",
+      String.raw`
+import importlib.util, json, pathlib, sys, tempfile, types
+
+spec = importlib.util.spec_from_file_location('preview', sys.argv[1])
+preview = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(preview)
+
+class Core:
+    sandbox = True
+    def __init__(self, handle):
+        self.url = 'https://gateway.example.invalid/_core/' + handle
+        self.key = (self.url, 'fixture')
+    def request(self, path, body=None):
+        if path == '/device':
+            return {'tunnel': True}
+        if path == '':
+            return {'previews': [{'port': 5173, 'generation': 'fixture'}]}
+        assert path == '/report'
+        return {'accepted': True}
+
+first, second = Core('a' * 64), Core('b' * 64)
+assert preview.port_name(first, 5173) != preview.port_name(second, 5173)
+assert preview.port_name(types.SimpleNamespace(sandbox=False), 5173) == '5173'
+assert preview.port_name(types.SimpleNamespace(sandbox=True, url='https://unique.example.invalid'), 5173) == 'unique.example.invalid:5173'
+assert preview.port_name(types.SimpleNamespace(sandbox=True, url='https://unique.example.invalid:9443'), 5173) != 'unique.example.invalid:5173'
+
+preview.identity = lambda _: 'fixture'
+preview.signal.signal = lambda *_: None
+preview.MacJobs = lambda _: types.SimpleNamespace(serve=lambda: None)
+preview.Tunnel.healthy = lambda _: True
+def stop(_):
+    raise KeyboardInterrupt()
+preview.time.sleep = stop
+
+with tempfile.TemporaryDirectory(prefix='preview-port-identity-') as temporary:
+    folder = pathlib.Path(temporary)
+    preview.save(folder / 'config.json', {'device': 'f' * 32})
+    preview.save(folder / 'ports.json', {'gateway.example.invalid:5173': 4000})
+    preview.cores = lambda _: [first, second]
+    preview.run(folder)
+    ports = preview.private_json(folder / 'ports.json')
+    a, b = ports[preview.port_name(first, 5173)], ports[preview.port_name(second, 5173)]
+    assert 1024 <= a <= 65535 and 1024 <= b <= 65535 and a != b
+    assert a != 4000 and b != 4000
+    assert ports['gateway.example.invalid:5173'] == 4000
+    preview.cores = lambda _: [second, first]
+    preview.run(folder)
+    restored = preview.private_json(folder / 'ports.json')
+    assert restored[preview.port_name(first, 5173)] == a
+    assert restored[preview.port_name(second, 5173)] == b
+    assert restored['gateway.example.invalid:5173'] == 4000
+`,
+      fileURLToPath(
+        new URL(
+          "../../src/assets/cloudroom-preview/client.py",
+          import.meta.url,
+        ),
+      ),
+    ],
+    {
+      encoding: "utf8",
+      timeout: 15_000,
+    },
+  );
+  expect(result.status, result.stderr).toBe(0);
+});
