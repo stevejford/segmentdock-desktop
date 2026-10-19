@@ -2,7 +2,7 @@
   "name": "@cloudroom/desktop",
   "version": "0.43.1",
   "private": true,
-  "description": "macOS and Linux Electron shell for Cloudroom",
+  "description": "macOS and Linux Electron shell for SegmentDock",
   "main": "dist/main.js",
   "desktopName": "cloudroom-dev.desktop",
   "packageManager": "pnpm@9.15.0",

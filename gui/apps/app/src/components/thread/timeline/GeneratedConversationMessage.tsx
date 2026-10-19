@@ -334,7 +334,7 @@ function generatedConversationEmptyText(
     case "agent":
       return "Sent an agent message";
     case "system":
-      return "Sent a Cloudroom system message";
+      return "Sent a SegmentDock system message";
   }
 }
 

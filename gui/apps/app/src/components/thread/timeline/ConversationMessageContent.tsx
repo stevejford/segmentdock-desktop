@@ -387,7 +387,7 @@ function UserConversationMessage({
       : initiator === "system"
         ? {
             sourceKind: "system" as const,
-            sourceName: "Cloudroom",
+            sourceName: "SegmentDock",
             sourceProjectId: null,
             sourceThreadId: null,
             sourceIsPluginSideChat: false,

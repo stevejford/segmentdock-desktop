@@ -573,7 +573,7 @@ export function SkillsLibrary() {
               action={
                 <CreateWithTemplatesButton
                   kind="skill"
-                  label="New Cloudroom skill"
+                  label="New SegmentDock skill"
                   onCreate={handleCreateSkill}
                 />
               }

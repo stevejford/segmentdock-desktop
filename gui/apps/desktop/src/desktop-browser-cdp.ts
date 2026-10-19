@@ -157,7 +157,7 @@ function createConnection(
   const browserInfo: CdpObject = {
     targetId: browserTargetId,
     type: "browser",
-    title: "Cloudroom",
+    title: "SegmentDock",
     url: "",
     attached: true,
     canAccessOpener: false,

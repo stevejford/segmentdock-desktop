@@ -31,7 +31,7 @@ export function YourComputers() {
   return (
     <SettingsSection
       title="Your computers"
-      description="Every computer signed in to this Cloudroom account. Open one to use its projects and threads from here."
+      description="Every computer signed in to this SegmentDock account. Open one to use its projects and threads from here."
       plain
     >
       <div className={SETTINGS_CARD_CLASS}>

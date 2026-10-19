@@ -79,7 +79,7 @@ describe("PluginDetailReleaseControl", () => {
     });
     expect(update).toBeTruthy();
     expect(update.querySelector('[data-icon="Download"]')).not.toBeNull();
-    expect(screen.queryByText("Compatible with your Cloudroom.")).toBeNull();
+    expect(screen.queryByText("Compatible with your SegmentDock.")).toBeNull();
   });
 
   it("shows a blocked update inline without a modal or disabled action", () => {
@@ -194,7 +194,7 @@ describe("PluginDetailReleaseControl", () => {
     const failedStatus = screen.getByRole("status", { name: "Update failed" });
     expect(screen.queryByText("Update failed")).toBeNull();
     expect(failedStatus.textContent).toContain(
-      "Cloudroom couldn’t activate 1.9.0. It restored 1.6.2 and its data.",
+      "SegmentDock couldn’t activate 1.9.0. It restored 1.6.2 and its data.",
     );
     expect(screen.queryByText("Technical details")).toBeNull();
     expect(screen.queryByText("The plugin failed to load.")).toBeNull();

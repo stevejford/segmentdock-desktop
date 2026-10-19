@@ -18,7 +18,7 @@ export const defaultThemeCss = `
   --file-accent: var(--timeline-accent);
 }
 :root:not(.dark) {
-  --primary-text: var(--ink);
+  --primary-text: #006477;
   --ring: var(--ink);
   --sidebar-ring: var(--ring);
   --input: color-mix(in oklab, var(--ink) 55%, var(--canvas));

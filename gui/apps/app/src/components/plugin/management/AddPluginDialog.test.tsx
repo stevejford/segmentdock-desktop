@@ -236,7 +236,7 @@ describe("AddPluginDialog", () => {
       source: "builtin:linear",
     });
     expect(
-      screen.getByText("Install this plugin, bundled with Cloudroom."),
+      screen.getByText("Install this plugin, bundled with SegmentDock."),
     ).not.toBeNull();
     unmount();
 
@@ -451,7 +451,7 @@ describe("AddPluginDialog", () => {
     expect(screen.getByText("^1.0.0")).toBeTruthy();
     expect(
       screen.getByText(
-        /third-party marketplace that Cloudroom does not review/,
+        /third-party marketplace that SegmentDock does not review/,
       ),
     ).toBeTruthy();
     expect(screen.getByText("Acme Plugins")).toBeTruthy();

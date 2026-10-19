@@ -63,7 +63,7 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     ["New branch prefix", "branch name worktree"],
     ["Delete archived worktrees after", "worktree cleanup auto delete retention days never"],
   ]),
-  ...entries("general", "Skills", [["Cloudroom CLI skills", "install agents"]]),
+  ...entries("general", "Skills", [["SegmentDock CLI skills", "install agents"]]),
   ...entries("general", "Thread naming", [
     ["Thread naming", "title rename name"],
     ["Model", "thread naming llm harness provider fallback"],
@@ -90,7 +90,7 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   ...entries("custom-instructions", undefined, [
     ["Custom instructions", "agents.md prompt rules"],
   ]),
-  ...entries("connect", undefined, [["Cloudroom Connect", "phone mobile remote"]]),
+  ...entries("connect", undefined, [["SegmentDock Connect", "phone mobile remote"]]),
   ...entries("browser", undefined, [
     ["Browsers", "import chrome safari arc bookmarks cookies"],
   ]),
@@ -154,17 +154,20 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   ...entries("export", undefined, [["Export chats", "history backup download markdown json"]]),
   ...entries("archived", undefined, [["Archived threads", "restore unarchive"]]),
   ...entries("machines", undefined, [
-    ["Cloudroom account", "sign in login email account sign out"],
+    ["SegmentDock account", "sign in login email account sign out"],
     ["Plan & billing", "billing plan subscription invoices upgrade pro ultra payment"],
     ["Or connect your own Core", "self-hosted core url api token server"],
     ["Workstation access", "mac linux computer cloud agents permission full read-only ask off"],
     ["Machines", "mac computer devices rename"],
+    ["Your computers", "devices remote machine"],
     ["Connection method", "ssh remote machine access"],
     ["Server address", "url host remote"],
     ["Machine environment", "environment variables path gh_token shell"],
   ]),
+  ...entries("auto-delete", undefined, [["Delete unused cloud threads after", "retention cleanup days never"]]),
+  ...entries("cloud-environment", undefined, [["Auth my agents in the cloud automatically", "logins credentials auth"]]),
   ...entries("updates", undefined, [
-    ["Cloudroom daemon", "version update restart"],
+    ["SegmentDock daemon", "version update restart"],
     ["Machine updates", "update version"],
   ]),
   ...entries("marketplaces", undefined, [
@@ -175,7 +178,7 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     ["Command Guard", "safety dangerous commands rm block protect"],
   ]),
   ...entries("system-prompt", undefined, [
-    ["Cloudroom system prompt", "instructions agents"],
+    ["SegmentDock system prompt", "instructions agents"],
   ]),
   ...entries("experiments", "Experiments", [
     ["Changelog preview", "beta release notes"],
@@ -183,10 +186,11 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     ["Sidebar progressive disclosure", "beta"],
     ["Timeline windowing", "beta performance"],
   ]),
-  ...entries("community", "Community", [
+  ...entries("community", "SegmentDock community", [
+    ["SegmentDock community", "website resources upstream source"],
     ["Website", "blog"],
-    ["GitHub", "source code issues"],
-    ["Getting started", "docs help guide"],
+    ["Upstream source", "github original source code issues"],
+    ["Upstream build guide", "getting started docs help guide"],
     ["Changelog", "release notes what's new"],
   ]),
 ];

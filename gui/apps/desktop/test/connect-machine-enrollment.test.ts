@@ -92,7 +92,7 @@ describe("enrollDesktopMachine", () => {
       }),
     ).resolves.toEqual({
       code: "not_paired",
-      detail: "this Cloudroom instance is not paired with Cloudroom Connect",
+      detail: "this SegmentDock instance is not paired with SegmentDock Connect",
       ok: false,
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);

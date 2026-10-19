@@ -418,9 +418,9 @@
   --popover-foreground: var(--ink);
   /* The chat input is the one surface lifted off the light-gray page. */
   --composer: oklch(1 0 0);
-  --primary: #bfff00;
-  --primary-text: var(--primary);
-  --primary-foreground: color-mix(in oklch, var(--ink) 20%, black);
+  --primary: #00d4f5;
+  --primary-text: #006477;
+  --primary-foreground: #000000;
   /* Subtle fill. secondary and accent share one low-emphasis step a touch more
    * prominent than the card; they stay separate tokens for their distinct
    * component slots (secondary surfaces vs. highlight/hover), not for a look. */
@@ -525,8 +525,7 @@
   --pill-foreground: var(--ink);
   --pill-icon: var(--ink);
   --pill-shadow: 0 1px 1px 0 oklch(0.2 0 0 / 0.02);
-  /* Skill mentions: electric lime is unreadable on white, so light uses olive-lime. */
-  --skill-mention-foreground: #4d7c0f;
+  --skill-mention-foreground: #006477;
   --pill-surface-selected: linear-gradient(
     to bottom,
     color-mix(in oklch, var(--ink) 11.8%, var(--canvas)),
@@ -672,9 +671,9 @@
   --popover-foreground: var(--ink);
   /* The chat input lifts to a lighter gray than the page. */
   --composer: color-mix(in oklch, var(--ink) 12%, var(--canvas));
-  --primary: #bfff00;
+  --primary: #00d4f5;
   --primary-text: var(--primary);
-  --primary-foreground: color-mix(in oklch, var(--ink) 20%, black);
+  --primary-foreground: #000000;
   /* Subtle fill: secondary and accent share one step; muted is a distinct step
    * more prominent (in light too), so the ramp reads the same in both themes. */
   --secondary: color-mix(in oklch, var(--ink) 13%, var(--canvas));
@@ -761,7 +760,7 @@
   --pill-foreground: var(--ink);
   --pill-icon: var(--ink);
   --pill-shadow: 0 1px 1px 0 oklch(0 0 0 / 0.08);
-  --skill-mention-foreground: #ccff00;
+  --skill-mention-foreground: #00d4f5;
   --pill-surface-selected: linear-gradient(
     to bottom,
     color-mix(in oklch, var(--ink) 20.7%, var(--canvas)),

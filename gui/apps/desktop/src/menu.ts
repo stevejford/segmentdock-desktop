@@ -36,10 +36,10 @@ export const CONNECT_SERVERS_SKIPPED_MENU_LABELS: Record<
   ComputersFailure,
   string
 > = {
-  "no-credential": "No other Macs — sign in to Cloudroom",
-  offline: "No other Macs — could not reach Cloudroom Connect",
-  unauthorized: "No other Macs — sign in to Cloudroom again",
-  unavailable: "No other Macs — could not reach Cloudroom Connect",
+  "no-credential": "No other computers — sign in to SegmentDock",
+  offline: "No other computers — could not reach SegmentDock Connect",
+  unauthorized: "No other computers — sign in to SegmentDock again",
+  unavailable: "No other computers — could not reach SegmentDock Connect",
 };
 
 interface ApplicationMenuServerItem {

@@ -297,7 +297,7 @@ export function createDesktopBrowserBroker(args: {
       const descriptor = {
         instanceId: randomUUID(),
         generation: randomUUID(),
-        label: `Cloudroom window ${window.webContents.id}`,
+        label: `SegmentDock window ${window.webContents.id}`,
       };
       instances.set(descriptor.instanceId, {
         window,

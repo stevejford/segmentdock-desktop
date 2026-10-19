@@ -30,7 +30,9 @@ function formatPlainLogText(value: string): string {
 function renderLoadingView(viewModel: LoadingViewModel): string {
   return `
     <main class="shell" role="status">
-      <img class="loading-logo" src="${escapeHtmlText(viewModel.logoSrc)}" alt="">
+      <div class="loading-mascots" aria-hidden="true">
+        ${Array.from({ length: 4 }, () => `<span class="loading-mascot"><img src="${escapeHtmlText(viewModel.logoSrc)}" alt=""></span>`).join("")}
+      </div>
       <div class="loading-floor"></div>
       <h1>${escapeHtmlText(viewModel.title)}</h1>
       <div class="loading-dots"><i></i><i></i><i></i></div>
@@ -71,11 +73,11 @@ function renderLocalView(viewModel: LocalViewModel): string {
     :root {
       color-scheme: light dark;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --loading-bg: #f4eedf;
+      --loading-bg: #f6f9fa;
       --loading-fg: #0a0a0a;
       --loading-depth: #0a0a0a;
       --loading-floor: rgb(10 10 10 / 12%);
-      --loading-dot: #0a0a0a;
+      --loading-dot: #006477;
       --loading-dot-idle: #0a0a0a;
     }
 
@@ -85,7 +87,7 @@ function renderLocalView(viewModel: LocalViewModel): string {
         --loading-fg: #ededed;
         --loading-depth: #2e2e2e;
         --loading-floor: rgb(255 255 255 / 7%);
-        --loading-dot: #bfff00;
+        --loading-dot: #00d4f5;
         --loading-dot-idle: #3a3a3a;
       }
     }
@@ -151,10 +153,10 @@ function renderLocalView(viewModel: LocalViewModel): string {
     }
 
     button {
-      background: CanvasText;
+      background: #00d4f5;
       border: 0;
       border-radius: 6px;
-      color: Canvas;
+      color: #000000;
       cursor: pointer;
       font: inherit;
       font-size: 14px;
@@ -188,21 +190,49 @@ function renderLocalView(viewModel: LocalViewModel): string {
       margin: 30px 0 0;
     }
 
-    .loading-logo {
-      animation: loading-bob 0.8s ease-in-out infinite alternate;
-      box-shadow: 1px 1px 0 var(--loading-depth), 2px 2px 0 var(--loading-depth), 3px 3px 0 var(--loading-depth), 4px 4px 0 var(--loading-depth), 5px 5px 0 var(--loading-depth), 6px 6px 0 var(--loading-depth), 7px 7px 0 var(--loading-depth), 8px 8px 0 var(--loading-depth), 9px 9px 0 var(--loading-depth), 10px 10px 0 var(--loading-depth);
-      display: block;
-      height: 120px;
+    .loading-mascots {
+      align-items: end;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
       margin: 0 auto;
-      width: 120px;
+      width: min(440px, calc(100vw - 64px));
     }
+
+    .loading-mascot {
+      animation: mascot-bounce 1.6s ease-in-out infinite;
+      aspect-ratio: 1;
+      display: block;
+      flex: 1;
+      max-width: 104px;
+      min-width: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .loading-mascot img {
+      height: 200%;
+      left: 0;
+      max-width: none;
+      position: absolute;
+      top: 0;
+      width: 200%;
+    }
+
+    .loading-mascot:nth-child(2) { animation-delay: .16s; }
+    .loading-mascot:nth-child(3) { animation-delay: .32s; }
+    .loading-mascot:nth-child(4) { animation-delay: .48s; }
+    .loading-mascot:nth-child(2) img { transform: translateX(-50%); }
+    .loading-mascot:nth-child(3) img { transform: translateY(-50%); }
+    .loading-mascot:nth-child(4) img { transform: translate(-50%, -50%); }
 
     .loading-floor {
       animation: loading-floor 0.8s ease-in-out infinite alternate;
       background: var(--loading-floor);
       height: 8px;
-      margin: 26px auto 0;
-      width: 100px;
+      border-radius: 50%;
+      margin: 20px auto 0;
+      width: min(320px, 72%);
     }
 
     .loading-dots {
@@ -228,13 +258,10 @@ function renderLocalView(viewModel: LocalViewModel): string {
       animation-delay: -0.4s;
     }
 
-    @keyframes loading-bob {
-      from {
-        transform: translate(-5px, 0);
-      }
-      to {
-        transform: translate(-5px, -10px);
-      }
+    @keyframes mascot-bounce {
+      0%, 55%, 100% { transform: translateY(0); }
+      25% { transform: translateY(-18px); }
+      40% { transform: translateY(-5px); }
     }
 
     @keyframes loading-floor {

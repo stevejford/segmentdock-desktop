@@ -65,7 +65,7 @@ const PERMISSION_MODE_PRESENTATION: Record<
 ) as Record<PermissionMode, (typeof PERMISSION_MODE_OPTIONS)[number]>;
 
 const PRIMARY_REMOVE_DISABLED_REASON =
-  "Cloudroom's primary machine can't be removed.";
+  "SegmentDock's primary machine can't be removed.";
 
 const MACHINE_MENU_ITEM_CLASS = "min-h-9 px-2.5 py-2";
 

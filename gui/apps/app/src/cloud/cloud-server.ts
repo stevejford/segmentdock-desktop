@@ -127,7 +127,7 @@ class CloudServer {
             message:
               failure instanceof Error
                 ? failure.message
-                : "Cloudroom is unreachable.",
+                : "SegmentDock is unreachable.",
           },
           503,
         );

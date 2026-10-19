@@ -114,7 +114,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     members: [
       plugin("custom-instructions", "Custom instructions"),
       section("system-prompt"),
-      plugin("bb-guide", "Cloudroom guide"),
+      plugin("bb-guide", "SegmentDock guide"),
     ],
   },
   {
@@ -127,7 +127,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     icon: "Laptop",
     id: "machines",
     label: "Machines",
-    members: [section("machines"), plugin("connect", "Cloudroom Connect")],
+    members: [section("machines"), plugin("connect", "SegmentDock Connect")],
   },
   {
     icon: "FolderGit",

@@ -104,3 +104,14 @@ describe("local desktop views", () => {
     expect(fatalHtml).not.toContain('data-testid="bb-startup-retry"');
   });
 });
+
+it("crops four mascot quadrants, staggers their motion and keeps reduced-motion support without scripts", () => {
+  const html = decodeLocalViewHtml({ viewModel: { kind: "loading", logoSrc: 'data:image/png;base64,AA==" onerror="bad', title: "Opening SegmentDock" } });
+  expect(html.match(/class="loading-mascot"/g)).toHaveLength(4);
+  expect(html).toContain('.loading-mascot:nth-child(4) img { transform: translate(-50%, -50%); }');
+  expect(html).toContain('animation-delay: .48s');
+  expect(html).toContain('@media (prefers-reduced-motion: reduce)');
+  expect(html).toContain('animation: none');
+  expect(html).toContain('AA==&quot; onerror=&quot;bad');
+  expect(html).not.toContain('<script');
+});

@@ -31,7 +31,7 @@ export function CloudUsageLimitNotice() {
       <p className="text-sm font-medium">You hit your plan's cloud limit.</p>
       <p className="text-muted-foreground">Your messages are saved, and Local threads still work. Older usage stops counting after 30 days.</p>
       {ask.isSuccess
-        ? <p role="status" className="text-muted-foreground">Sent. The Cloudroom team will reach out to set up a quick call.</p>
+        ? <p role="status" className="text-muted-foreground">Sent. The SegmentDock team will reach out to set up a quick call.</p>
         : <Button type="button" size="sm" disabled={ask.isPending} onClick={() => ask.mutate()}>Ask for more usage</Button>}
       {ask.error && <p role="alert" className="text-destructive">{ask.error.message}</p>}
     </PromptStackCard>

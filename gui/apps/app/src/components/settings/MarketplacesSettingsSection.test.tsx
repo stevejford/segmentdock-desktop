@@ -138,7 +138,7 @@ describe("MarketplacesSettingsSection", () => {
       screen.queryByRole("button", { name: "Remove Cloudroom Official" }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove BB Community" })).toBeNull();
-    expect(screen.getByText("By Cloudroom")).toBeTruthy();
+    expect(screen.getByText("Bundled with SegmentDock")).toBeTruthy();
     expect(screen.getByText("By BB")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Remove Acme Plugins" }),

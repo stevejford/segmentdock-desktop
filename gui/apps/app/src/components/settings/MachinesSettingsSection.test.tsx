@@ -554,7 +554,7 @@ describe("MachinesSettingsSection", () => {
     focusWithKeyboard(removeItem);
     expect(
       await screen.findByRole("tooltip", {
-        name: "Cloudroom's primary machine can't be removed.",
+        name: "SegmentDock's primary machine can't be removed.",
       }),
     ).toBeDefined();
     fireEvent.click(removeItem);

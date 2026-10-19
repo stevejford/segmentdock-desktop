@@ -16,7 +16,7 @@ const raw = {
   channels: 4,
 };
 const colors = {
-  default: "#BFFF00",
+  default: "#00D4F5",
   red: "#e5484d",
   orange: "#f76b15",
   yellow: "#ffba18",
@@ -38,31 +38,22 @@ async function writeOrCheck(name, content) {
   if (!existing?.equals(content)) mismatches.push(name);
 }
 
-function imagePixels(color, monochrome = false) {
-  const pixels = Buffer.from(source.data);
-  const rgb = [1, 3, 5].map((index) =>
-    Number.parseInt(color.slice(index, index + 2), 16),
-  );
-  for (let i = 0; i < pixels.length; i += 4) {
-    const [r, g, b] = pixels.subarray(i, i + 3);
-    if (monochrome) {
-      pixels[i + 3] = Math.round(
-        pixels[i + 3] * Math.max(0, 1 - Math.max(r, g, b) / 160),
-      );
-      pixels.set(rgb, i);
-    } else if (g > r && r > b + 60) {
-      pixels.set(rgb, i);
-    }
-  }
+const mask = await sharp(join(appDir, "../../assets/segmentdock-mask.png"))
+  .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+function monochromePixels(color) {
+  const pixels = Buffer.from(mask.data);
+  const rgb = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16));
+  for (let i = 0; i < pixels.length; i += 4) pixels.set(rgb, i);
   return pixels;
 }
 
 const baseManifest = JSON.parse(
   await readFile(join(publicDir, "manifest.webmanifest"), "utf8"),
 );
-for (const [color, hex] of Object.entries(colors)) {
+for (const color of Object.keys(colors)) {
   const suffix = color === "default" ? "" : `-${color}`;
-  const pixels = color === "default" ? source.data : imagePixels(hex);
+  const pixels = source.data;
   for (const size of [192, 512]) {
     await writeOrCheck(
       `icon-${size}${suffix}.png`,
@@ -78,7 +69,7 @@ for (const [color, hex] of Object.entries(colors)) {
           bottom: inset,
           left: inset,
           right: inset,
-          background: hex,
+          background: "#080b0d",
         })
         .png()
         .toBuffer(),
@@ -115,21 +106,17 @@ for (const [color, hex] of Object.entries(colors)) {
 for (const size of [192, 512]) {
   await writeOrCheck(
     `icon-monochrome-${size}.png`,
-    await sharp(imagePixels("#ffffff", true), { raw })
+    await sharp(monochromePixels("#ffffff"), { raw: { width: mask.info.width, height: mask.info.height, channels: 4 } })
       .resize(size, size)
       .png()
       .toBuffer(),
   );
 }
-for (const [suffix, color] of [
-  ["", "#151515"],
-  ["-dark", "#f8f4e2"],
-  ["-dev", "#626262"],
-]) {
+for (const suffix of ["", "-dark", "-dev"]) {
   for (const size of [16, 32]) {
     await writeOrCheck(
       `favicon-${size}x${size}${suffix}.png`,
-      await sharp(imagePixels(color, true), { raw })
+      await sharp(source.data, { raw })
         .resize(size, size)
         .png()
         .toBuffer(),
@@ -138,7 +125,7 @@ for (const [suffix, color] of [
 }
 if (mismatches.length) {
   console.error(
-    `Generated Cloudroom icons are out of date:\n${mismatches.join("\n")}\nRun pnpm --filter @cloudroom/app generate:pwa-icons.`,
+    `Generated SegmentDock icons are out of date:\n${mismatches.join("\n")}\nRun pnpm --filter @cloudroom/app generate:pwa-icons.`,
   );
   process.exitCode = 1;
 }

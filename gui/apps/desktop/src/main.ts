@@ -1171,7 +1171,7 @@ async function authenticateConnectTarget(
     }
     if (cachedResult.code === "unauthorized") {
       desktopLogger.info(
-        "[desktop] Cloudroom Connect refused the cached machine credential — dropping it",
+        "[desktop] SegmentDock Connect refused the cached machine credential — dropping it",
       );
       await clearCachedConnectCredential();
     } else if (cachedResult.code === "network") {
@@ -1195,7 +1195,7 @@ async function authenticateConnectTarget(
       cachedFailure ?? {
         code: "network",
         detail:
-          "the local Cloudroom server is unavailable, and this app has no stored Cloudroom Connect credential",
+          "the local SegmentDock server is unavailable, and this app has no stored SegmentDock Connect credential",
         ok: false,
       }
     );
@@ -1231,7 +1231,7 @@ function ensureDesktopMachineEnrolled(): void {
   }
   if (!cache.canPersist()) {
     desktopLogger.info(
-      "[desktop] no OS keychain available — keeping the local Cloudroom server for Cloudroom Connect sessions",
+      "[desktop] no OS keychain available — keeping the local SegmentDock server for SegmentDock Connect sessions",
     );
     return;
   }
@@ -1239,13 +1239,13 @@ function ensureDesktopMachineEnrolled(): void {
     const result = await enrollDesktopMachine({ localServerUrl });
     if (!result.ok) {
       desktopLogger.info(
-        `[desktop] could not enroll this app with Cloudroom Connect (${result.code}): ${result.detail}`,
+        `[desktop] could not enroll this app with SegmentDock Connect (${result.code}): ${result.detail}`,
       );
       return;
     }
     cachedConnectCredential = result.credential;
     await cache.write(result.credential);
-    desktopLogger.info("[desktop] enrolled this app as a Cloudroom Connect machine");
+    desktopLogger.info("[desktop] enrolled this app as a SegmentDock Connect machine");
   })().finally(() => {
     enrollingDesktopMachine = null;
   });
@@ -1265,7 +1265,7 @@ async function retryStartup(): Promise<void> {
       details: error instanceof Error ? error.message : String(error),
       logs: "",
       retryable: false,
-      title: "Could not open Cloudroom",
+      title: "Could not open SegmentDock",
     });
   } finally {
     startupRetryPending = false;
@@ -1308,7 +1308,7 @@ async function applyServerTarget(): Promise<void> {
     if (!attached) {
       await loadStartupError({
         details:
-          "Could not connect to the local Cloudroom server on this Mac. Check that the port is free or that a compatible Cloudroom server is running.",
+          "Could not connect to the local SegmentDock server on this computer. Check that the port is free or that a compatible SegmentDock server is running.",
         logs: "",
         retryable: true,
         title: "Could not connect",
@@ -1342,7 +1342,7 @@ async function applyServerTarget(): Promise<void> {
           `Try switching servers again. (${result.code}: ${result.detail})`,
         logs: "",
         retryable: true,
-        title: "Could not authenticate with Cloudroom Connect",
+        title: "Could not authenticate with SegmentDock Connect",
       });
       refreshApplicationMenu();
       return;
@@ -1549,7 +1549,7 @@ async function loadLogViewerWindow(
     minHeight: 520,
     minWidth: 840,
     show: false,
-    title: "Cloudroom - Server & Daemon Logs",
+    title: "SegmentDock - Server & Daemon Logs",
     titleBarStyle: "default",
     webPreferences: {
       contextIsolation: true,
@@ -1784,7 +1784,7 @@ async function installDownloadedUpdate(): Promise<void> {
   }
   if (appUpdateNeedsPassword()) {
     const ownership = await takeAppOwnership(process.execPath);
-    desktopLogger.info(`Taking ownership of the Cloudroom app before updating: ${ownership}.`);
+    desktopLogger.info(`Taking ownership of the SegmentDock app before updating: ${ownership}.`);
     if (ownership === "canceled") {
       throw new Error("The password prompt was canceled, so the update wasn't installed.");
     }
@@ -1827,7 +1827,7 @@ async function installDownloadedUpdate(): Promise<void> {
     // hangs: exit, and reopenAfterExit brings Cloudroom back.
     if (reopens) {
       setTimeout(() => {
-        desktopLogger.error("The update didn't quit Cloudroom in time; exiting so it reopens.");
+        desktopLogger.error("The update didn't quit SegmentDock in time; exiting so it reopens.");
         app.exit(0);
       }, UPDATE_QUIT_TIMEOUT_MS);
     }
@@ -1961,7 +1961,7 @@ async function startOwnedRuntime(
 ): Promise<DesktopRuntime | null> {
   if (process.argv.includes("--attach-only")) {
     await loadStartupError({
-      details: `Start the shared backend at ${args.serverUrl}, then reopen Cloudroom Dev. No backend was started and no history was changed.`,
+      details: `Start the shared backend at ${args.serverUrl}, then reopen SegmentDock Dev. No backend was started and no history was changed.`,
       logs: "",
       retryable: false,
       title: "Shared backend unavailable",
@@ -2006,12 +2006,12 @@ async function startOwnedRuntime(
     }
     setCurrentRuntime(null);
     void loadStartupError({
-      details: `The Cloudroom backend stopped with ${formatExitResult(
+      details: `The SegmentDock backend stopped with ${formatExitResult(
         exit,
       )}.`,
       logs: bbProcess.logs.text(),
       retryable: false,
-      title: "Cloudroom stopped",
+      title: "SegmentDock stopped",
     });
   });
 
@@ -2032,12 +2032,12 @@ async function startOwnedRuntime(
 
   if (raceResult.kind === "process-exited") {
     await loadStartupError({
-      details: `The Cloudroom backend exited before it was ready with ${formatExitResult(
+      details: `The SegmentDock backend exited before it was ready with ${formatExitResult(
         raceResult.exit,
       )}.`,
       logs: bbProcess.logs.text(),
       retryable: false,
-      title: "Could not start Cloudroom",
+      title: "Could not start SegmentDock",
     });
     setCurrentRuntime(null);
     return null;
@@ -2057,11 +2057,11 @@ async function startOwnedRuntime(
   await loadStartupError({
     details:
       raceResult.result.kind === "incompatible"
-        ? `Port ${args.serverUrl} is responding, but it does not look like Cloudroom: ${raceResult.result.reason}.`
-        : `Timed out waiting for Cloudroom at ${args.serverUrl}: ${raceResult.result.reason}.`,
+        ? `Port ${args.serverUrl} is responding, but it does not look like SegmentDock: ${raceResult.result.reason}.`
+        : `Timed out waiting for SegmentDock at ${args.serverUrl}: ${raceResult.result.reason}.`,
     logs: bbProcess.logs.text(),
     retryable: false,
-    title: "Could not start Cloudroom",
+    title: "Could not start SegmentDock",
   });
   await stopOwnedRuntime();
   return null;
@@ -2144,40 +2144,40 @@ async function decideOnExistingServer(
   if (stopResult.kind === "unverified") {
     await loadStartupError({
       details:
-        `The Cloudroom at ${probe.serverUrl} records process ${String(stopResult.pid)}, but that ` +
-        "process no longer matches the record. Cloudroom did not stop it. Stop it yourself, then open Cloudroom again.",
+        `The SegmentDock at ${probe.serverUrl} records process ${String(stopResult.pid)}, but that ` +
+        "process no longer matches the record. SegmentDock did not stop it. Stop it yourself, then open SegmentDock again.",
       logs: "",
       retryable: false,
-      title: "Could not stop the running Cloudroom",
+      title: "Could not stop the running SegmentDock",
     });
     return "quit";
   }
   if (stopResult.kind === "still-running") {
     await loadStartupError({
-      details: `Cloudroom could not stop process ${String(stopResult.pid)}, even after SIGKILL.`,
+      details: `SegmentDock could not stop process ${String(stopResult.pid)}, even after SIGKILL.`,
       logs: "",
       retryable: false,
-      title: "Could not stop the running Cloudroom",
+      title: "Could not stop the running SegmentDock",
     });
     return "quit";
   }
   if (stopResult.kind === "replaced") {
     await loadStartupError({
       details:
-        `Another Cloudroom started at ${probe.serverUrl} while the question was open, so Cloudroom stopped nothing. ` +
-        "Open Cloudroom again to see the copy that runs now.",
+        `Another SegmentDock started at ${probe.serverUrl} while the question was open, so SegmentDock stopped nothing. ` +
+        "Open SegmentDock again to see the copy that runs now.",
       logs: "",
       retryable: false,
-      title: "Could not stop the running Cloudroom",
+      title: "Could not stop the running SegmentDock",
     });
     return "quit";
   }
   if (!(await waitForServerToStop(probe.serverUrl))) {
     await loadStartupError({
-      details: `The Cloudroom at ${probe.serverUrl} stopped, but the address is still in use.`,
+      details: `The SegmentDock at ${probe.serverUrl} stopped, but the address is still in use.`,
       logs: "",
       retryable: false,
-      title: "Could not stop the running Cloudroom",
+      title: "Could not stop the running SegmentDock",
     });
     return "quit";
   }
@@ -2230,7 +2230,7 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
 
   if (existingProbe.kind === "incompatible") {
     await loadStartupError({
-      details: `Port ${args.serverUrl} is already in use, but it is not a compatible Cloudroom server: ${existingProbe.reason}.`,
+      details: `Port ${args.serverUrl} is already in use, but it is not a compatible SegmentDock server: ${existingProbe.reason}.`,
       logs: "",
       retryable: false,
       title: "Port conflict",
@@ -2267,7 +2267,7 @@ async function runDesktopApp(): Promise<void> {
 
   const applicationName = app.isPackaged
     ? DESKTOP_RELEASE_INFO.applicationName
-    : "Cloudroom Dev";
+    : "SegmentDock Dev";
   app.setName(applicationName);
   installAboutPanel(applicationName);
 
@@ -2536,7 +2536,7 @@ async function runDesktopApp(): Promise<void> {
   const updateNeedsPassword = appUpdateNeedsPassword();
   if (updateNeedsPassword) {
     desktopLogger.warn(
-      "This user can't write the Cloudroom app, so the next Restart to update asks for a password once.",
+      "This user can't write the SegmentDock app, so the next Restart to update asks for a password once.",
     );
   }
   desktopAutoUpdateService = createDesktopAutoUpdateService({
@@ -2781,6 +2781,6 @@ void runDesktopApp().catch((error) => {
     details: message,
     logs: "",
     retryable: false,
-    title: "Could not open Cloudroom",
+    title: "Could not open SegmentDock",
   });
 });

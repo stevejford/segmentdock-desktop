@@ -1,6 +1,6 @@
 {
   "appId": "dev.cloudroom.gui",
-  "productName": "Cloudroom",
+  "productName": "SegmentDock",
   "artifactName": "${productName}-${version}-${arch}.${ext}",
   "toolsets": {
     "appimage": "1.0.3"
@@ -30,7 +30,7 @@
     "!**/*.map"
   ],
   "publish": null,
-  "protocols": [{ "name": "Cloudroom", "schemes": ["cloudroom"] }],
+  "protocols": [{ "name": "SegmentDock", "schemes": ["cloudroom"] }],
   "mac": {
     "category": "public.app-category.developer-tools",
     "minimumSystemVersion": "13.0.0",
@@ -43,9 +43,9 @@
     "notarize": false,
     "extendInfo": {
       "CFBundleAlternateNames": ["Room"],
-      "NSDesktopFolderUsageDescription": "Cloudroom agents read and write files you ask them to work on.",
-      "NSDocumentsFolderUsageDescription": "Cloudroom agents read and write files you ask them to work on.",
-      "NSDownloadsFolderUsageDescription": "Cloudroom agents read and write files you ask them to work on."
+      "NSDesktopFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on.",
+      "NSDocumentsFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on.",
+      "NSDownloadsFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on."
     },
     "extraResources": [
       {
@@ -76,7 +76,7 @@
   },
   "dmg": {
     "sign": false,
-    "title": "Cloudroom",
+    "title": "SegmentDock",
     "iconSize": 120,
     "contents": [
       { "x": 180, "y": 190, "type": "file" },

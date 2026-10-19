@@ -25,8 +25,8 @@ it("opens system-browser sign-in without a project and exposes cancellation", as
     return { url: "https://www.cloudroom.dev/desktop?challenge=public" };
   });
   mount();
-  await waitFor(() => expect((screen.getByRole("button", { name: "Sign in to Cloudroom" }) as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(screen.getByRole("button", { name: "Sign in to Cloudroom" }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Sign in to SegmentDock" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in to SegmentDock" }));
   await waitFor(() => expect(openUrlInExternalBrowser).toHaveBeenCalledWith("https://www.cloudroom.dev/desktop?challenge=public"));
   fireEvent.click(await screen.findByRole("button", { name: "Cancel sign-in" }));
   await waitFor(() => expect(sdk.cloudroom.cancel).toHaveBeenCalledOnce());
@@ -42,7 +42,7 @@ it("shows identity/offline status and signs out locally without a machine creati
   fireEvent.pointerDown(screen.getByRole("button", { name: "Sign out" }), { button: 0 });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out of this app" }));
   await waitFor(() => expect(sdk.cloudroom.logout).toHaveBeenCalledOnce());
-  await screen.findByText("Not signed in to Cloudroom");
+  await screen.findByText("Not signed in to SegmentDock");
 });
 
 it("labels workstation access accurately without changing the saved Full selection", async () => {

@@ -174,7 +174,7 @@ describe("pluginRuntimeStatusPresentation", () => {
       ),
     ).toMatchObject({
       recovery:
-        "Restart Cloudroom. If the files are still missing, reinstall Cloudroom.",
+        "Restart SegmentDock. If the files are still missing, reinstall SegmentDock.",
     });
     expect(
       pluginRuntimeStatusPresentation(plugin({}, { status: "missing" })),
@@ -192,7 +192,7 @@ describe("pluginRuntimeStatusPresentation", () => {
       label: "Needs configuration",
       condition: "Required settings are incomplete.",
       recovery:
-        "Complete the Configuration section; Cloudroom reloads the plugin after you save.",
+        "Complete the Configuration section; SegmentDock reloads the plugin after you save.",
     });
   });
 });

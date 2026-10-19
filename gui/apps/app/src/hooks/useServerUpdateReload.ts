@@ -23,7 +23,7 @@ export function useServerUpdateReload(): void {
       window.location.reload();
       return;
     }
-    appToast.message("Cloudroom was updated", {
+    appToast.message("SegmentDock was updated", {
       id: TOAST_ID,
       duration: Infinity,
       description: `Reload to use ${version}.`,

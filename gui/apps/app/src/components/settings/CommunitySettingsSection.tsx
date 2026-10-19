@@ -7,7 +7,7 @@ import {
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import { CHANGELOG_LINKS } from "./changelog-preview";
 
-const WEBSITE_URL = "https://www.cloudroom.dev";
+const WEBSITE_URL = "https://segmentdock.com";
 const GITHUB_REPO_URL = "https://github.com/davidondrej/cloudroom-gui";
 const BB_CREDIT_URL = "https://github.com/get-bb/bb";
 
@@ -52,8 +52,8 @@ function CommunityLinkRow({
 export function CommunitySettingsSection() {
   return (
     <SettingsSection
-      title="Community"
-      description="Follow Cloudroom development and learn how to get started."
+      title="SegmentDock community"
+      description="SegmentDock resources and acknowledgments for the upstream project."
     >
       <div className="space-y-5">
         <CommunityLinkRow
@@ -61,18 +61,18 @@ export function CommunitySettingsSection() {
           description="Product updates, blog posts, and security details."
           href={WEBSITE_URL}
           icon="Globe"
-          openLabel="Visit cloudroom.dev"
+          openLabel="Visit segmentdock.com"
         />
         <CommunityLinkRow
-          label="GitHub"
-          description="Source code, issues, and contributions for the Cloudroom GUI."
+          label="Upstream source"
+          description="Original Cloudroom GUI source code and contributions."
           href={GITHUB_REPO_URL}
           icon="GithubLogo"
           openLabel="View on GitHub"
         />
         <CommunityLinkRow
-          label="Getting started"
-          description="Build the GUI and connect to Cloudroom."
+          label="Upstream build guide"
+          description="Build instructions from the original Cloudroom project."
           href={`${GITHUB_REPO_URL}#readme`}
           icon="Explore"
           openLabel="Read the guide"
@@ -80,7 +80,7 @@ export function CommunitySettingsSection() {
         {CHANGELOG_LINKS.page !== null ? (
           <CommunityLinkRow
             label="Changelog"
-            description="Cloudroom release notes and manual update information."
+            description="Configured release notes and manual update information."
             href={CHANGELOG_LINKS.page}
             icon="ExternalLink"
             openLabel="Read the changelog"
