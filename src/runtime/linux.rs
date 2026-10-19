@@ -106,7 +106,7 @@ impl Workload {
             }
         }
     }
-    fn pids(&self) -> io::Result<Vec<i32>> {
+    pub fn pids(&self) -> io::Result<Vec<i32>> {
         Ok(match &self.group {
             Group::Cgroup(directory) => fs::read_to_string(directory.join("cgroup.procs"))?
                 .lines()

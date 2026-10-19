@@ -9,6 +9,8 @@ mod catalog;
 mod guard;
 pub(crate) mod history;
 mod prompt;
+mod quota;
+pub use quota::QuotaProof;
 pub mod provider;
 pub mod report;
 mod sleep;
@@ -138,6 +140,10 @@ pub struct Session {
     // The latest turn stopped on a subscription usage limit.
     #[serde(skip)]
     usage_limited: bool,
+    #[serde(skip)]
+    quota_user_epoch: u64,
+    #[serde(skip)]
+    quota_limit: Option<QuotaProof>,
     #[serde(skip)]
     awake: Option<sleep::Awake>,
     // The harness was asked to exit so this idle session can sleep.
@@ -269,6 +275,7 @@ struct Local {
     database_available: bool,
     // Set by a drain before the sandbox stops; refuses new work until released.
     draining: bool,
+    quota_preparing: Option<QuotaProof>,
     // The journal position of the latest replay snapshot (or failed attempt).
     snapshot_at: u64,
 }
@@ -986,6 +993,9 @@ impl Manager {
             let session = local.sessions.get(id).ok_or(Error::NotFound)?;
             if let Some(receipt) = Self::retry(session, &request, command, &input)? {
                 return Ok(receipt);
+            }
+            if command == "prompt" {
+                Self::check_quota_continuation(session, &request, &input)?;
             }
             if !local.journal.writable() {
                 return Err(Error::Storage(JOURNAL_UNWRITABLE.into()));

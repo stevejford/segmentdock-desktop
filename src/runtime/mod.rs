@@ -604,6 +604,9 @@ impl Handle {
         self.login
             .is_some_and(|login| login != claude::login(config))
     }
+    pub fn process_ids(&self) -> Option<Vec<i32>> {
+        self.process.process_ids()
+    }
     pub fn process_count(&self) -> Option<usize> {
         self.process.process_count()
     }

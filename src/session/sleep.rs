@@ -10,7 +10,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(5);
 pub(super) struct Awake {
     pid: u32,
     since_ms: u64,
-    processes: Option<usize>,
+    pub(super) processes: Option<usize>,
 }
 
 impl Session {
@@ -63,7 +63,7 @@ impl Session {
 
 impl Local {
     /// Only an idle harness with no queued work, children, or background jobs may stop.
-    fn can_sleep(&self, id: &str) -> bool {
+    pub(super) fn can_sleep(&self, id: &str) -> bool {
         let s = &self.sessions[id];
         let Some(handle) = &s.handle else {
             return false;
@@ -100,6 +100,7 @@ impl Manager {
         let mut local = self.local.lock().unwrap();
         if !hold {
             local.draining = false;
+            local.quota_preparing = None;
             return json!({"drained": false});
         }
         // Closed sessions keep their close request forever, but nothing of theirs is running.

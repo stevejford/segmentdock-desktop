@@ -693,6 +693,96 @@ async fn spawn_cli(words: &[&str]) -> io::Result<i32> {
     Ok(0)
 }
 
+/// The same `room-cli thread ... --self` forms local threads use. `--json` is accepted and
+/// ignored because the answer is always JSON.
+pub async fn cli(args: &[String]) -> io::Result<i32> {
+    let words: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|word| *word != "--json")
+        .collect();
+    let help = words.iter().any(|word| matches!(*word, "--help" | "-h"));
+    let (path, body) = match words.as_slice() {
+        _ if help => {
+            println!("{USAGE}");
+            return Ok(0);
+        }
+        ["spawn", rest @ ..] => return spawn_cli(rest).await,
+        ["list", rest @ ..] => {
+            let path = if rest.contains(&"--include-archived") {
+                "/children?include_archived=true"
+            } else {
+                "/children"
+            };
+            let answer = crate::mac::request(crate::mac::SOCKET, "GET", path, None).await?;
+            println!("{answer}");
+            return Ok(0);
+        }
+        ["output", id] | ["output", id, "--all"] | ["output", "--all", id] => {
+            let all = if words.contains(&"--all") {
+                "?all=true"
+            } else {
+                ""
+            };
+            let answer = crate::mac::request(
+                crate::mac::SOCKET,
+                "GET",
+                &format!("/children/{id}{all}"),
+                None,
+            )
+            .await?;
+            println!("{answer}");
+            return Ok(0);
+        }
+        ["tell", id, text] | ["tell", id, "--prompt", text] => {
+            let answer = crate::mac::request(
+                crate::mac::SOCKET,
+                "POST",
+                &format!("/children/{id}/messages"),
+                Some(json!({"text":text})),
+            )
+            .await?;
+            println!("{answer}");
+            return Ok(0);
+        }
+        ["update", "--self", "--title", title] | ["update", "--title", title, "--self"] => {
+            ("/title", Some(json!({"title":title})))
+        }
+        ["update", "--self", "--reasoning-level", level]
+        | ["update", "--reasoning-level", level, "--self"] => {
+            ("/reasoning", Some(json!({"reasoning":level})))
+        }
+        ["archive", "--self"] => ("/archive", None),
+        ["stop", "--self"] => {
+            println!(
+                "{}",
+                json!({"stopped":true,"note":"Archiving a cloud thread stops it; nothing else to do."})
+            );
+            return Ok(0);
+        }
+        [action @ ("stop" | "archive"), id] if !id.starts_with('-') => {
+            let answer = crate::mac::request(
+                crate::mac::SOCKET,
+                "POST",
+                &format!("/children/{id}/{action}"),
+                None,
+            )
+            .await?;
+            println!("{answer}");
+            return Ok(0);
+        }
+        _ => {
+            println!(
+                "{USAGE}\nRenames, archives or changes the effort of this cloud thread, or starts, checks, stops and archives its child threads."
+            );
+            return Ok(if words.is_empty() { 0 } else { 2 });
+        }
+    };
+    let answer = crate::mac::request(crate::mac::SOCKET, "POST", path, body).await?;
+    println!("{answer}");
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -894,94 +984,4 @@ mod tests {
         CHILDREN.lock().unwrap().clear();
         *APP_MISSED.lock().unwrap() = None;
     }
-}
-
-/// The same `room-cli thread ... --self` forms local threads use. `--json` is accepted and
-/// ignored because the answer is always JSON.
-pub async fn cli(args: &[String]) -> io::Result<i32> {
-    let words: Vec<&str> = args
-        .iter()
-        .map(String::as_str)
-        .filter(|word| *word != "--json")
-        .collect();
-    let help = words.iter().any(|word| matches!(*word, "--help" | "-h"));
-    let (path, body) = match words.as_slice() {
-        _ if help => {
-            println!("{USAGE}");
-            return Ok(0);
-        }
-        ["spawn", rest @ ..] => return spawn_cli(rest).await,
-        ["list", rest @ ..] => {
-            let path = if rest.contains(&"--include-archived") {
-                "/children?include_archived=true"
-            } else {
-                "/children"
-            };
-            let answer = crate::mac::request(crate::mac::SOCKET, "GET", path, None).await?;
-            println!("{answer}");
-            return Ok(0);
-        }
-        ["output", id] | ["output", id, "--all"] | ["output", "--all", id] => {
-            let all = if words.contains(&"--all") {
-                "?all=true"
-            } else {
-                ""
-            };
-            let answer = crate::mac::request(
-                crate::mac::SOCKET,
-                "GET",
-                &format!("/children/{id}{all}"),
-                None,
-            )
-            .await?;
-            println!("{answer}");
-            return Ok(0);
-        }
-        ["tell", id, text] | ["tell", id, "--prompt", text] => {
-            let answer = crate::mac::request(
-                crate::mac::SOCKET,
-                "POST",
-                &format!("/children/{id}/messages"),
-                Some(json!({"text":text})),
-            )
-            .await?;
-            println!("{answer}");
-            return Ok(0);
-        }
-        ["update", "--self", "--title", title] | ["update", "--title", title, "--self"] => {
-            ("/title", Some(json!({"title":title})))
-        }
-        ["update", "--self", "--reasoning-level", level]
-        | ["update", "--reasoning-level", level, "--self"] => {
-            ("/reasoning", Some(json!({"reasoning":level})))
-        }
-        ["archive", "--self"] => ("/archive", None),
-        ["stop", "--self"] => {
-            println!(
-                "{}",
-                json!({"stopped":true,"note":"Archiving a cloud thread stops it; nothing else to do."})
-            );
-            return Ok(0);
-        }
-        [action @ ("stop" | "archive"), id] if !id.starts_with('-') => {
-            let answer = crate::mac::request(
-                crate::mac::SOCKET,
-                "POST",
-                &format!("/children/{id}/{action}"),
-                None,
-            )
-            .await?;
-            println!("{answer}");
-            return Ok(0);
-        }
-        _ => {
-            println!(
-                "{USAGE}\nRenames, archives or changes the effort of this cloud thread, or starts, checks, stops and archives its child threads."
-            );
-            return Ok(if words.is_empty() { 0 } else { 2 });
-        }
-    };
-    let answer = crate::mac::request(crate::mac::SOCKET, "POST", path, body).await?;
-    println!("{answer}");
-    Ok(0)
 }

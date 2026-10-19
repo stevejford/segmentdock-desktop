@@ -2,7 +2,7 @@
 use super::*;
 
 /// Bump when `apply` builds state differently, so older snapshots are replayed from the journal instead.
-const SNAPSHOT_VERSION: u32 = 1;
+const SNAPSHOT_VERSION: u32 = 2;
 /// A busy sandbox wrote up to ~100k records an hour; this bounds the replay after an unplanned stop.
 const SNAPSHOT_EVERY: u64 = 20_000;
 
@@ -36,6 +36,8 @@ struct Derived {
     close_request: Option<String>,
     harness_pid: Option<u32>,
     usage_limited: bool,
+    quota_user_epoch: u64,
+    quota_limit: Option<QuotaProof>,
 }
 
 impl Derived {
@@ -52,6 +54,8 @@ impl Derived {
             close_request: s.close_request.clone(),
             harness_pid: s.harness_pid,
             usage_limited: s.usage_limited,
+            quota_user_epoch: s.quota_user_epoch,
+            quota_limit: s.quota_limit.clone(),
         }
     }
 
@@ -67,6 +71,8 @@ impl Derived {
         s.close_request = self.close_request;
         s.harness_pid = self.harness_pid;
         s.usage_limited = self.usage_limited;
+        s.quota_user_epoch = self.quota_user_epoch;
+        s.quota_limit = self.quota_limit;
     }
 }
 
@@ -86,6 +92,7 @@ impl Local {
             changed,
             database_available: false,
             draining: false,
+            quota_preparing: None,
             snapshot_at: 0,
         };
         if let Some(snapshot) = snapshot.filter(|s| s.sequence <= local.journal.last()) {
@@ -282,6 +289,13 @@ impl Local {
         match record.kind.as_str() {
             "receipt" => {
                 let receipt = serde_json::from_value::<Receipt>(record.data.clone())?;
+                if receipt.state == "accepted"
+                    && !session.receipts.contains_key(&receipt.request_id)
+                {
+                    // Includes stop/pause, resume, newer prompts and edits. A
+                    // completed copy of an older receipt cannot undo this epoch.
+                    session.quota_user_epoch = record.sequence;
+                }
                 // Only its first record sets the parent, so a later copy cannot undo a detach.
                 if receipt.command == "start" && !session.receipts.contains_key(&receipt.request_id)
                 {
@@ -529,6 +543,29 @@ impl Local {
             "archive" => session.archived = true,
             "detach" => session.parent_session = None,
             "usage_limited" => session.usage_limited = true,
+            "codex_quota_terminal" => {
+                session.usage_limited = true;
+                session.quota_limit = if session.harness == runtime::Kind::Codex
+                    && record.data["harness"] == "codex"
+                    && record.data["quotaRevision"] == crate::COMMIT
+                {
+                    session
+                        .current_request
+                        .as_ref()
+                        .zip(session.model.as_ref())
+                        .map(|(request, model)| QuotaProof {
+                            session: session.session_id.clone(),
+                            sequence: record.sequence,
+                            request: request.clone(),
+                            user_epoch: session.quota_user_epoch,
+                            model: model.clone(),
+                            parent: session.parent_session.clone(),
+                            revision: crate::COMMIT.into(),
+                        })
+                } else {
+                    None
+                };
+            }
             "storage_warning" => session.storage_warned = true,
             "storage_pause" => session.storage_paused = record.data["paused"] == true,
             "storage_recovered" => {

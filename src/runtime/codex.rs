@@ -554,6 +554,15 @@ impl Adapter for Protocol {
                     == state.native_turn.as_deref()
                     && state.native_turn.is_some() =>
             {
+                if params["turn"]["status"] == "failed"
+                    && params.pointer("/turn/error/codexErrorInfo") == limited
+                {
+                    events.push(Event::Record {
+                        kind: "codex_quota_terminal",
+                        data: json!({"harness":"codex","quotaRevision":crate::COMMIT}),
+                        native: None,
+                    });
+                }
                 let error = params
                     .pointer("/turn/error/message")
                     .and_then(Value::as_str)
@@ -715,6 +724,78 @@ pub(super) fn recover(
         }
         if before == tail.read_offset {
             return Ok(());
+        }
+    }
+}
+
+#[cfg(test)]
+mod quota_tests {
+    use super::*;
+    fn protocol() -> Protocol {
+        Protocol {
+            home: PathBuf::new(),
+            file_identity: None,
+            tail: Tail::default(),
+            root: Some("native".into()),
+            prompt_id: None,
+            forking: None,
+            compaction: None,
+        }
+    }
+    fn progress() -> Progress {
+        Progress {
+            request: Some("original".into()),
+            native_turn: Some("turn".into()),
+            ..Progress::default()
+        }
+    }
+    fn has_terminal(events: &[Event]) -> bool {
+        events.iter().any(|event| {
+            matches!(
+                event,
+                Event::Record {
+                    kind: "codex_quota_terminal",
+                    ..
+                }
+            )
+        })
+    }
+    #[test]
+    fn transient_quota_error_then_success_never_emits_recovery_proof() {
+        let mut adapter = protocol();
+        let mut state = progress();
+        let transient = json!({"method":"error","params":{"threadId":"native","willRetry":true,"error":{"codexErrorInfo":"usageLimitExceeded"}}});
+        assert!(!has_terminal(
+            &adapter
+                .receive(&transient, transient.to_string(), &mut state)
+                .unwrap()
+        ));
+        let success = json!({"method":"turn/completed","params":{"threadId":"native","turn":{"id":"turn","status":"completed"}}});
+        assert!(!has_terminal(
+            &adapter
+                .receive(&success, success.to_string(), &mut state)
+                .unwrap()
+        ));
+        assert!(state.finished);
+    }
+    #[test]
+    fn only_matching_root_failed_quota_completion_emits_terminal_proof() {
+        for (thread, turn, status, code, expected) in [
+            ("native", "turn", "failed", "usageLimitExceeded", true),
+            ("child", "turn", "failed", "usageLimitExceeded", false),
+            ("native", "other", "failed", "usageLimitExceeded", false),
+            ("native", "turn", "completed", "usageLimitExceeded", false),
+            ("native", "turn", "failed", "other", false),
+        ] {
+            let frame = json!({"method":"turn/completed","params":{"threadId":thread,"turn":{"id":turn,"status":status,"error":{"codexErrorInfo":code,"message":"synthetic"}}}});
+            assert_eq!(
+                has_terminal(
+                    &protocol()
+                        .receive(&frame, frame.to_string(), &mut progress())
+                        .unwrap()
+                ),
+                expected
+            );
         }
     }
 }

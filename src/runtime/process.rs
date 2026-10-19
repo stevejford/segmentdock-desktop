@@ -280,6 +280,9 @@ impl Process {
         self.pid
     }
     /// Processes in this harness's workload, including background jobs. None without containment.
+    pub fn process_ids(&self) -> Option<Vec<i32>> {
+        self.group.as_ref()?.pids().ok()
+    }
     pub fn process_count(&self) -> Option<usize> {
         self.group.as_ref()?.process_count()
     }

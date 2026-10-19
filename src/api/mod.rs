@@ -44,6 +44,16 @@ pub fn router(manager: Arc<Manager>, token: String) -> Router {
         .route("/v1/accounts/pi/setup", post(pi_setup))
         .route("/v1/accounts/pi/key", post(pi_key))
         .route("/v1/accounts/codex", get(codex_auth))
+        .route("/v1/accounts/codex/quota", get(codex_quota))
+        .route("/v1/accounts/codex/quota/cancel", post(codex_quota_cancel))
+        .route(
+            "/v1/accounts/codex/quota/prepare",
+            post(codex_quota_prepare),
+        )
+        .route(
+            "/v1/accounts/codex/quota/continue",
+            post(codex_quota_continue),
+        )
         .route("/v1/accounts/codex/login", post(codex_login))
         .route("/v1/accounts/codex/import", post(codex_import))
         .route("/v1/accounts/codex/switched", post(codex_switched))
@@ -319,6 +329,32 @@ async fn codex_import(
     Json(credentials): Json<Value>,
 ) -> Result<Json<crate::runtime::auth::Status>> {
     Ok(Json(manager.import_codex_login(credentials).await?))
+}
+async fn codex_quota(State(manager): State<Arc<Manager>>) -> Json<Value> {
+    Json(manager.codex_quota())
+}
+async fn codex_quota_prepare(
+    State(manager): State<Arc<Manager>>,
+    Json(proof): Json<session::QuotaProof>,
+) -> Result<Json<Value>> {
+    key(&proof.session)?;
+    Ok(Json(manager.prepare_codex_quota(&proof)?))
+}
+async fn codex_quota_cancel(
+    State(manager): State<Arc<Manager>>,
+    Json(proof): Json<session::QuotaProof>,
+) -> Result<Json<Value>> {
+    key(&proof.session)?;
+    Ok(Json(manager.cancel_codex_quota(&proof)))
+}
+async fn codex_quota_continue(
+    State(manager): State<Arc<Manager>>,
+    Json(proof): Json<session::QuotaProof>,
+) -> Result<impl IntoResponse> {
+    key(&proof.session)?;
+    let id = proof.session.clone();
+    let receipt = manager.continue_codex_quota(proof)?;
+    Ok(accepted(&manager, &id, receipt))
 }
 async fn codex_switched(State(manager): State<Arc<Manager>>) -> Json<Value> {
     let (status, continued) = manager.codex_switched().await;
@@ -787,7 +823,9 @@ async fn detach(
 }
 
 async fn health(State(manager): State<Arc<Manager>>) -> Json<Value> {
-    Json(json!({"status":"ready","saving":manager.saving(),"storage":manager.storage.snapshot()}))
+    Json(
+        json!({"status":"ready","saving":manager.saving(),"storage":manager.storage.snapshot(),"quotaRecovery":session::Manager::quota_recovery_capability()}),
+    )
 }
 async fn start(
     State(manager): State<Arc<Manager>>,
