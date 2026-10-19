@@ -41,6 +41,7 @@ export type ThreadForkHistory =
 export interface ThreadForkPoint {
   descriptor: ThreadForkDescriptor;
   history: ThreadForkHistory | null;
+  source?: { home: string; accountId: string | null; path: string; cwd?: string; sha256: string };
 }
 
 function threadHistory(
@@ -314,6 +315,7 @@ export function recordImportFork(
   deps: Pick<AppDeps, "db">,
   thread: Pick<Thread, "environmentId" | "id">,
   sourceProviderThreadId: string,
+  source?: ThreadForkPoint["source"],
 ): void {
   deps.db.transaction(
     (tx) =>
@@ -327,7 +329,7 @@ export function recordImportFork(
           operationId: createEventId(),
           status: "completed",
           message: `Imported from session ${sourceProviderThreadId}.`,
-          metadata: { sourceProviderThreadId },
+          metadata: { sourceProviderThreadId, ...(source ? { source } : {}) },
         },
       }),
     { behavior: "immediate" },

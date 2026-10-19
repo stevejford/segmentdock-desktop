@@ -80,7 +80,7 @@ export function registerImportCommands(program: Command, getUrl: () => string): 
       if (!result.imported.length && !result.skipped.length) console.log("No open BB threads found.");
     }));
   for (const [command, harness, app] of [["claude-code", "claude-code", "Claude Code"], ["codex", "codex", "Codex"], ["pi", "pi", "Pi"], ["hermes", "acp-hermes-agent", "Hermes Agent"]] as const) {
-    group.command(command).description(`Copy recent ${app} chats from this Mac into idle Local threads with their messages.${harness === "acp-hermes-agent" ? " Text only: the agent reads the old messages instead of resuming the session." : ""} Sends no prompts; ${app} is never changed.`)
+    group.command(command).description(`Copy recent ${app} chats from this computer into idle Local threads with their messages.${harness === "acp-hermes-agent" ? " Text only: the agent reads the old messages instead of resuming the session." : ""} Sends no prompts; ${app} is never changed.`)
       .option("--days <days>", "Only chats active in the last N days", "30")
       .option("--dry-run", "List the chats without importing them")
       .option("--json", "Print JSON")
@@ -90,7 +90,7 @@ export function registerImportCommands(program: Command, getUrl: () => string): 
         const sessions = (await sdk.nativeSessions()).sessions.filter((session) => session.harness === harness && session.updatedAt >= since);
         if (options.dryRun || !sessions.length) {
           if (outputJson(options, { sessions })) return;
-          for (const session of sessions) console.log(`${session.title}  (${session.cwd})`);
+          for (const session of sessions) console.log(`${session.title}  (${session.cwd})${session.source ? ` · ${session.source.home} · ${session.source.accountId ? `Account ${session.source.accountId}` : "Account not recorded"}` : ""}`);
           if (!sessions.length) console.log(`No new ${app} chats from the last ${options.days} days.`);
           return;
         }

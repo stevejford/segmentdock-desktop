@@ -405,6 +405,7 @@ async function createPendingThreadAndAttemptFirstDispatch(
         deps,
         thread,
         args.fork.descriptor.sourceProviderThreadId,
+        args.fork.source,
       );
     }
     const executionPlanArgs = {

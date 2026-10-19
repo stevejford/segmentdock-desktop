@@ -51,15 +51,16 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
   const [days, setDays] = useState<number | null>(30);
   const [off, setOff] = useState<Set<Harness>>(new Set());
 
-  if (sessions.isPending) return <p className="text-sm text-(--ic-muted)" style={PALETTE}>Looking for chats on this Mac…</p>;
+  if (sessions.isPending) return <p className="text-sm text-(--ic-muted)" style={PALETTE}>Looking for chats on this computer…</p>;
   if (sessions.error) return <p role="alert" className="text-sm text-destructive">{sessions.error.message}</p>;
   const list = sessions.data.sessions;
   const apps = APPS.filter(([id]) => list.some((session) => session.harness === id));
-  if (!apps.length) return empty ?? <p className="text-sm text-(--ic-muted)" style={PALETTE}>No new agent chats on this Mac.</p>;
+  if (!apps.length) return empty ?? <p className="text-sm text-(--ic-muted)" style={PALETTE}>No new agent chats on this computer.</p>;
 
   const recent = list.filter((session) => days === null || Date.now() - session.updatedAt < days * DAY_MS);
   const picked = apps.filter(([id]) => !off.has(id));
   const chosen = recent.filter((session) => !off.has(session.harness));
+  const sources = [...new Map(chosen.flatMap((session) => session.source ? [[`${session.source.home}\n${session.source.accountId}`, session.source] as const] : [])).values()];
   const count = (id: Harness) => recent.filter((session) => session.harness === id).length;
   const toggle = (id: Harness, on: boolean) => setOff((current) => {
     const next = new Set(current);
@@ -79,7 +80,7 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
     </DropdownMenuItem>
   ));
   const start = () => {
-    if (!localHostId) return appToast.error("This Mac is not connected yet. Try again in a moment.");
+    if (!localHostId) return appToast.error("This computer is not connected yet. Try again in a moment.");
     importSessions.mutate({ hostId: localHostId, sessions: chosen.map(({ harness, id }) => ({ harness, id })) }, {
       onSuccess: ({ imported, skipped }) => {
         appToast.success(`Imported ${imported.length} chat${imported.length === 1 ? "" : "s"}`);
@@ -116,6 +117,11 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
         </button>
         <span className="text-sm whitespace-nowrap text-(--ic-muted)">{picked.map(([id, name]) => `${count(id)} ${name}`).join(" · ")}</span>
       </div>
+      {sources.length > 0 && <div className="mt-3 text-sm text-(--ic-muted)">
+        <p>Codex sources · {new Set(sources.flatMap((source) => source.accountId ? [source.accountId] : [])).size} recorded accounts. Continuing an import uses your connected account settings.</p>
+        {sources.map((source) => <p key={`${source.home}\n${source.accountId}`} className="break-all">{source.home} · {source.accountId ? `Account ${source.accountId}` : "Account not recorded"}</p>)}
+      </div>}
+      {chosen.some((session) => session.cwdAvailable === false) && <p className="mt-3 text-sm text-(--ic-muted)">Chats with missing folders will open in Imported Codex chats. Their original locations stay recorded.</p>}
     </div>
   );
 }

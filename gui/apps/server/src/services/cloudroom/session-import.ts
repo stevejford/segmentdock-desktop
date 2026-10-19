@@ -1,11 +1,12 @@
 import { createReadStream, existsSync } from "node:fs";
-import { open, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
-import { isNotNull } from "drizzle-orm";
-import { events, findOrCreateProjectByLocalPathSource, getThread, type StoredEventRow } from "@cloudroom/db";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { events, findOrCreateProjectByLocalPathSource, getThread, threads, type StoredEventRow } from "@cloudroom/db";
+import { THREAD_IMPORT_OPERATION } from "@cloudroom/domain";
 import type { AppDeps } from "../../types.js";
 import { createThreadFromRequest } from "../threads/thread-create.js";
 import { fillProjectGitRemote } from "../projects/project-source-setup.js";
@@ -15,9 +16,10 @@ import { parseStoredEvent } from "../threads/thread-data.js";
 import { createClientTurnRequestId } from "../threads/thread-events.js";
 import { waitForStart } from "./bb-import.js";
 import { createMoreThread, isMoreHarness, moreSessions, moreTurns, type MoreHarness } from "./session-import-more.js";
+import { codexSessions, stageCodexSession, type CodexSource } from "./session-import-codex.js";
 
 export type SessionHarness = "claude-code" | "codex" | MoreHarness;
-export interface NativeSession { harness: SessionHarness; id: string; title: string; cwd: string; updatedAt: number }
+export interface NativeSession { harness: SessionHarness; id: string; title: string; cwd: string; updatedAt: number; source?: CodexSource; cwdAvailable?: boolean }
 export interface SessionImportResult {
   imported: { harness: SessionHarness; id: string; threadId: string; title: string }[];
   skipped: { harness: SessionHarness; id: string; title: string; reason: string }[];
@@ -28,12 +30,11 @@ export interface Turn { at: number; text: string; model: string; replies: { at: 
 export type Line = Record<string, any>;
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-const codexHome = () => process.env.CODEX_HOME || join(homedir(), ".codex");
-const OWN_CODEX_ORIGINATORS = /^(bb|cloudroom|cloud_agents|codex_exec|teleport)/;
 let running: Promise<SessionImportResult> | null = null;
 
 export async function listNativeSessions(deps: AppDeps): Promise<NativeSession[]> {
-  return (await findSessions(deps)).map(({ path: _path, ...session }) => session);
+  return Promise.all((await findSessions(deps)).map(async ({ path: _path, ...session }) => ({ ...session,
+    ...(session.harness === "codex" ? { cwdAvailable: await stat(session.cwd).then((info) => info.isDirectory(), () => false) } : {}) })));
 }
 
 export function importNativeSessions(deps: AppDeps, hostId: string, wanted: { harness: SessionHarness; id: string }[]): Promise<SessionImportResult> {
@@ -54,13 +55,17 @@ async function run(deps: AppDeps, hostId: string, wanted: { harness: SessionHarn
     const session = found.get(key);
     const skip = (reason: string) => result.skipped.push({ harness, id, title: session?.title ?? id, reason });
     if (!session) { skip("Not found, or already in Cloudroom."); continue; }
-    if (!existsSync(session.cwd)) { skip(`Its folder no longer exists: ${session.cwd}`); continue; }
+    if (harness !== "codex" && !existsSync(session.cwd)) { skip(`Its folder no longer exists: ${session.cwd}`); continue; }
     try {
-      const turns = harness === "claude-code" ? await claudeTurns(session.path) : harness === "codex" ? await codexTurns(session.path) : await moreTurns(session);
+      const staged = harness === "codex" ? await stageCodexSession(session) : null;
+      const turns = staged?.turns ?? (harness === "claude-code" ? await claudeTurns(session.path) : await moreTurns(session));
       if (!turns.length) { skip("No messages to bring over."); continue; }
-      const thread = await createImportedThread(deps, hostId, session, turns);
+      const thread = await createImportedThread(deps, hostId, session, turns, staged?.sha256);
+      found.delete(key);
       map[key] = thread.id;
-      await writeFile(mapPath, JSON.stringify(map, null, 2), { mode: 0o600 });
+      const temporary = `${mapPath}.${randomUUID()}.tmp`;
+      await writeFile(temporary, JSON.stringify(map, null, 2), { mode: 0o600 });
+      await rename(temporary, mapPath);
       if (await waitForStart(deps, thread.id) === "error") skip(`Copied to ${thread.id}, but it could not be set up. Open it to retry.`);
       else result.imported.push({ harness, id, threadId: thread.id, title: session.title });
     } catch (error) {
@@ -74,7 +79,12 @@ async function findSessions(deps: AppDeps): Promise<Found[]> {
   const mapPath = join(deps.config.dataDir, "session-imports.json");
   const map: Record<string, string> = existsSync(mapPath) ? JSON.parse(await readFile(mapPath, "utf8")) : {};
   const known = new Set(deps.db.selectDistinct({ id: events.providerThreadId }).from(events).where(isNotNull(events.providerThreadId)).all().map((row) => row.id));
+  const receipts = new Set(deps.db.select({ provider: threads.providerId, id: sql<string>`json_extract(${events.data}, '$.metadata.sourceProviderThreadId')` })
+    .from(events).innerJoin(threads, eq(threads.id, events.threadId))
+    .where(and(eq(events.type, "system/operation"), isNull(threads.deletedAt), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all()
+    .map((row) => `${row.provider}:${row.id}`));
   const imported = (session: Found) => {
+    if (receipts.has(`${session.harness}:${session.id}`)) return true;
     const threadId = map[`${session.harness}:${session.id}`];
     return threadId !== undefined && getThread(deps.db, threadId)?.deletedAt === null;
   };
@@ -101,25 +111,6 @@ async function claudeSessions(): Promise<Found[]> {
   }));
 }
 
-async function codexSessions(): Promise<Found[]> {
-  const root = join(codexHome(), "sessions");
-  const files = (await readdir(root, { recursive: true }).catch(() => [] as string[])).filter((file) => /rollout-.*\.jsonl$/.test(file));
-  const names = new Map<string, string>();
-  for (const line of (await readFile(join(codexHome(), "session_index.jsonl"), "utf8").catch(() => "")).split("\n")) {
-    const entry = parseLine(line);
-    if (typeof entry?.id === "string" && typeof entry.thread_name === "string") names.set(entry.id, entry.thread_name);
-  }
-  return compact(await mapLimit(files, async (file): Promise<Found | null> => {
-    const path = join(root, file);
-    const lines = await headLines(path, 512 * 1024);
-    const meta = lines[0]?.type === "session_meta" ? lines[0].payload : null;
-    if (!meta?.id || !meta.cwd || !["cli", "vscode"].includes(meta.source) || OWN_CODEX_ORIGINATORS.test(meta.originator ?? "")) return null;
-    const first = lines.map((line) => codexMessage(line, "UserMessage")).find(Boolean);
-    if (!first) return null;
-    return { harness: "codex", id: meta.id, title: shorten(names.get(meta.id) ?? first), cwd: meta.cwd, updatedAt: (await stat(path)).mtimeMs, path };
-  }));
-}
-
 async function claudeTurns(path: string): Promise<Turn[]> {
   const turns: Turn[] = [];
   let model = "unknown";
@@ -138,19 +129,6 @@ async function claudeTurns(path: string): Promise<Turn[]> {
   return turns;
 }
 
-async function codexTurns(path: string): Promise<Turn[]> {
-  const turns: Turn[] = [];
-  let model = "unknown";
-  for await (const line of readLines(path)) {
-    if (line.type === "turn_context" && typeof line.payload?.model === "string") model = line.payload.model;
-    const at = Date.parse(line.timestamp) || Date.now();
-    const user = codexMessage(line, "UserMessage");
-    if (user) { turns.push({ at, text: user, model, replies: [] }); continue; }
-    const reply = codexMessage(line, "AgentMessage");
-    if (reply) turns.at(-1)?.replies.push({ at, text: reply });
-  }
-  return turns;
-}
 function claudeUserText(line: Line): string | null {
   if (line.type !== "user" || line.isMeta || (line.origin?.kind && line.origin.kind !== "human")) return null;
   const content = line.message?.content;
@@ -159,20 +137,17 @@ function claudeUserText(line: Line): string | null {
   return text && !/^<(command-|local-command)/.test(text) ? text : null;
 }
 
-function codexMessage(line: Line, type: "UserMessage" | "AgentMessage"): string | null {
-  const item = line.type === "event_msg" && line.payload?.type === "item_completed" ? line.payload.item : null;
-  if (item?.type !== type || !Array.isArray(item.content)) return null;
-  return item.content.map((part: Line) => typeof part.text === "string" ? part.text : "").join("\n").trim() || null;
-}
-
-async function createImportedThread(deps: AppDeps, hostId: string, session: Found, turns: Turn[]) {
+async function createImportedThread(deps: AppDeps, hostId: string, session: Found, turns: Turn[], sha256?: string) {
   const history = historyRows(session, turns);
   history.forEach(parseStoredEvent);
+  const missing = session.harness === "codex" && !await stat(session.cwd).then((info) => info.isDirectory(), () => false);
+  const cwd = missing ? join(deps.config.dataDir, "imported-codex-chats") : session.cwd;
+  if (missing) await mkdir(cwd, { recursive: true, mode: 0o700 });
   const { project } = findOrCreateProjectByLocalPathSource(deps.db, deps.hub, {
-    name: basename(session.cwd) || session.cwd,
-    source: { type: "local_path", hostId, path: session.cwd },
+    name: missing ? "Imported Codex chats" : basename(cwd) || cwd,
+    source: { type: "local_path", hostId, path: cwd },
   });
-  await fillProjectGitRemote(deps, project, { hostId, path: session.cwd });
+  await fillProjectGitRemote(deps, project, { hostId, path: cwd });
   if (isMoreHarness(session.harness)) return createMoreThread(deps, { hostId, projectId: project.id, session, turns, history });
   const app = session.harness === "codex" ? "Codex" : "Claude Code";
   return createThreadFromRequest(deps, {
@@ -185,7 +160,8 @@ async function createImportedThread(deps: AppDeps, hostId: string, session: Foun
     startedOnBehalfOf: null,
   }, {
     providerInput: [],
-    importedFork: { descriptor: { sourceProviderThreadId: session.id }, history: { kind: "rows", rows: history } },
+    importedFork: { descriptor: { sourceProviderThreadId: session.id }, history: { kind: "rows", rows: history },
+      ...(session.source && sha256 ? { source: { ...session.source, path: session.path, cwd: session.cwd, sha256 } } : {}) },
   });
 }
 function historyRows(session: Found, turns: Turn[]): StoredEventRow[] {

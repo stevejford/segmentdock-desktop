@@ -19,6 +19,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 async function fixtures() {
   const root = await mkdtemp(join(tmpdir(), "import-more-"));
+  vi.stubEnv("HOME", root);
+  vi.stubEnv("XDG_CONFIG_HOME", join(root, "config"));
   const project = join(root, "project");
   const piDir = join(root, "pi", "sessions", "--project--");
   for (const dir of [project, piDir, join(root, "hermes"), join(root, "hermes-project"), join(root, "claude-project"), join(root, "claude", "projects", "-claude-project")]) {

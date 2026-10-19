@@ -247,7 +247,7 @@ export interface CloudroomArea {
   moveToSandbox(threadId: string): Promise<TeleportProgress>;
   /** Copies open BB threads into idle Local threads by forking their native sessions. Sends no prompts. */
   importBb(hostId: string): Promise<BbImportResult>;
-  /** Claude Code and Codex chats on this Mac that are not in Cloudroom yet, newest first. */
+  /** Native chats on this computer that are not in Cloudroom yet, newest first. */
   nativeSessions(signal?: AbortSignal): Promise<{ sessions: NativeSession[] }>;
   /** Copies chosen chats into idle Local threads by forking their native sessions. Sends no prompts. */
   importSessions(hostId: string, sessions: { harness: NativeSession["harness"]; id: string }[]): Promise<SessionImportResult>;
@@ -287,6 +287,8 @@ export interface NativeSession {
   title: string;
   cwd: string;
   updatedAt: number;
+  source?: { home: string; accountId: string | null };
+  cwdAvailable?: boolean;
 }
 
 export interface SessionImportResult {
