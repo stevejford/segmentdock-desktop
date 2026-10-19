@@ -2054,7 +2054,11 @@ class CloudroomService {
         if (harness === "pi") await this.copyPiSetup(client, Boolean(sandbox));
         const fork = cloudForkOf(initial?.input);
         const codeFrom = initial ? z.object({ code_from: z.string().optional() }).parse(JSON.parse(initial.input)).code_from : undefined;
-        const relayed = Boolean(codeFrom && capabilities.relay && binding(this.deps.db, codeFrom)?.coreUrl === SANDBOX_PREFIX + codeFrom);
+        const relayed = Boolean(codeFrom && binding(this.deps.db, codeFrom)?.coreUrl === SANDBOX_PREFIX + codeFrom && await Promise.all([
+          client.capabilities(),
+          this.threadClient(codeFrom, false).then(parent => parent.capabilities()),
+        ]).then(values => values.every(value => capabilitiesSchema.parse(value).relay)).catch(() => false));
+        if (epoch !== this.epoch || this.mustNotStart(threadId)) return;
         if (relayed && initial && !JSON.parse(initial.input).parent_thread) {
           this.deps.db.update(cloudroomCommands).set({ input: JSON.stringify({ ...JSON.parse(initial.input), parent_thread: codeFrom }) }).where(eq(cloudroomCommands.id, initial.id)).run();
         }

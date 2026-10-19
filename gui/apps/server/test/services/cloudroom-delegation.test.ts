@@ -13,7 +13,7 @@ import { seedHostSession, seedProjectWithSource } from "../helpers/seed.js";
 
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 const model="gpt-6.1-sol";
-async function fixture(relay:boolean,parentShared=false) {
+async function fixture(relay:boolean,parentShared=false,liveRelay=relay,parentRelay=liveRelay) {
  const harness=await createTestAppHarness();const {host}=seedHostSession(harness.deps);const {project}=seedProjectWithSource(harness.deps,{hostId:host.id});
  const parent=createThread(harness.db,harness.hub,{projectId:project.id,executionTarget:"cloud",providerId:"codex",title:"Parent",status:"idle"});
  const child=createThread(harness.db,harness.hub,{projectId:project.id,executionTarget:"cloud",providerId:"codex",parentThreadId:parent.id,title:"Child",status:"pending"});
@@ -25,7 +25,7 @@ async function fixture(relay:boolean,parentShared=false) {
  let answer:(input:any)=>Promise<Response>=async()=>Response.json({},{status:202});
  vi.stubGlobal("fetch",vi.fn(async(input:string|URL|Request,init?:RequestInit)=>{
   const url=String(input),body=init?.body?JSON.parse(String(init.body)):null;calls.push({url,body});
-  if(url.endsWith("/v1/capabilities"))return Response.json(catalog);
+  if(url.endsWith("/v1/capabilities"))return Response.json({...catalog,relay:url.startsWith("https://parent-core.example.test/")?parentRelay:liveRelay});
   if(url.endsWith("/v1/ready"))return Response.json({ready:true});
   if(url.endsWith("/v1/health"))return Response.json({});
   if(url.endsWith("/v1/sessions")){order.push("start");return Response.json({session_id:`cr_${body.request_id}`,receipt:{request_id:body.request_id,command:"start",input:body,state:"accepted"},saving:{}},{status:202});}
@@ -37,18 +37,27 @@ async function fixture(relay:boolean,parentShared=false) {
  }));
  const service=cloudroom(harness.deps);
  Object.assign(service,{stopped:false,syncLogins:async()=>{},uploadMacConfig:async()=>{},syncLabel:()=>{},follow:()=>{},selectOnboardingProject:async()=>{},newThreadsInSandboxes:async()=>true,ensureBranch:async(_id:string,first:boolean)=>{order.push(first?"branch-before":"branch-after");}});
- vi.spyOn(service,"start").mockImplementation(()=>{});vi.spyOn(service.sandboxes,"connection").mockResolvedValue({url:"https://core.example.test",token:"x".repeat(64)});vi.spyOn(service.sandboxes,"capabilities").mockResolvedValue(catalog);
+ vi.spyOn(service,"start").mockImplementation(()=>{});vi.spyOn(service.sandboxes,"connection").mockImplementation(async thread=>({url:thread===parent.id?"https://parent-core.example.test":"https://core.example.test",token:"x".repeat(64)}));vi.spyOn(service.sandboxes,"capabilities").mockResolvedValue(catalog);
  vi.spyOn(copy,"planProjectCopy").mockResolvedValue(null);vi.spyOn(fork,"threadCode").mockResolvedValue({data:Buffer.from("snapshot"),origin:""});vi.spyOn(fork,"landForkCode").mockImplementation(async()=>{order.push("land");return null;});
  return {harness,parent,child,service,calls,order,catalog,answer:(fn:typeof answer)=>{answer=fn;},cleanup:async()=>{service.stop();await harness.cleanup();}};
 }
 
-it.each([{relay:true,shared:false,relayed:true},{relay:false,shared:false,relayed:false},{relay:true,shared:true,relayed:false}])("binds the exact parent only for a relay-capable child of an own sandbox (%j)",async options=>{
- const f=await fixture(options.relay,options.shared);
+it.each([
+ {relay:true,shared:false,live:true,parent:true,relayed:true},
+ {relay:false,shared:false,live:false,parent:false,relayed:false},
+ {relay:true,shared:true,live:true,parent:true,relayed:false},
+ {relay:false,shared:false,live:true,parent:true,relayed:true},
+ {relay:true,shared:false,live:false,parent:true,relayed:false},
+ {relay:true,shared:false,live:true,parent:false,relayed:false},
+])("binds the exact parent only when both actual Cores support relay, independently of the model catalog (%j)",async options=>{
+ const f=await fixture(options.relay,options.shared,options.live,options.parent);
  try {
   await (f.service as any).deliver(f.child.id);
   const start=f.calls.find(call=>call.url.endsWith("/v1/sessions"));expect(start?.body).toMatchObject({request_id:`start_${f.child.id}`,model,reasoning:"medium"});
   expect(start?.body.parent_thread).toBe(options.relayed?f.parent.id:undefined);
   expect(JSON.parse(command(f.harness.db,`first_${f.child.id}`)!.input).parent_thread).toBe(options.relayed?f.parent.id:undefined);
+  const parentConnections=vi.mocked(f.service.sandboxes.connection).mock.calls.filter(([id])=>id===f.parent.id);
+  expect(parentConnections).toHaveLength(options.shared?0:1);expect(parentConnections.every(call=>call[2]===false)).toBe(true);
   expect(f.order.indexOf("copying")).toBeGreaterThan(-1);expect(f.order.indexOf("copying")).toBeLessThan(f.order.indexOf("prompt"));
   await vi.waitFor(()=>expect(f.order).toContain("ready"));expect(f.order.indexOf("branch-after")).toBeGreaterThan(f.order.indexOf("land"));expect(f.order.indexOf("ready")).toBeGreaterThan(f.order.indexOf("branch-after"));
   saveBinding(f.harness.db,f.parent.id,{queuePaused:true});vi.spyOn(f.service as any,"deliver").mockResolvedValue(undefined);
