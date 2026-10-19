@@ -13,6 +13,7 @@ import { z } from "zod";
 import { hasSupportedFrontmatterDelimiter } from "../skills/injected-skills.js";
 import { macClaudeSignedIn } from "./claude-token.js";
 import { CloudroomConnectionError, CloudroomError } from "./client.js";
+import type { CodexUsageScope } from "./codex-accounts.js";
 import { macHarnessVersions } from "./harness-versions.js";
 import { isRemoteMcp, mcpSignInKey, needsMcpSignIn, type McpSignIn, type RemoteMcpServer } from "./mcp-login.js";
 
@@ -362,10 +363,11 @@ export class SandboxDirectory {
   }
 
   /** `only` sends the request solely for that account, so a login started under one account never reaches another. */
-  private async call(body: Record<string, unknown>, path = "sandboxes", only?: { account: SandboxAccount; signal: AbortSignal }): Promise<unknown> {
+  private async call(body: Record<string, unknown>, path = "sandboxes", only?: { account: SandboxAccount; signal: AbortSignal; active?: () => boolean }): Promise<unknown> {
     const account = await this.account();
     if (!account) throw new CloudroomError("Sign in to Cloudroom to use cloud sandboxes.");
     if (only && (account.userId !== only.account.userId || account.website !== only.account.website)) throw new CloudroomError("The Cloudroom account changed. Try again.");
+    if (only?.active && !only.active()) throw new CloudroomError("The account usage refresh was cancelled.");
     let response: Response;
     try {
       response = await fetch(`${account.website}/api/desktop/${path}`, {
@@ -663,8 +665,14 @@ export class SandboxDirectory {
   }
 
   /** The account's Codex accounts, which only the website renews (codex-accounts.ts). */
-  codexAccounts(body: Record<string, unknown>): Promise<unknown> {
-    return this.call(body, "codex-accounts");
+  async codexAccounts(body: Record<string, unknown>, scope?: CodexUsageScope): Promise<unknown> {
+    if (!scope) return this.call(body, "codex-accounts");
+    const account = await this.account();
+    if (!account || account.userId !== scope.userId || account.website !== scope.website || !scope.active()) throw new CloudroomError("The account usage refresh was cancelled.");
+    const value = await this.call(body, "codex-accounts", { account, signal: AbortSignal.timeout(120_000), active: scope.active });
+    const latest = await this.account();
+    if (!latest || latest.userId !== scope.userId || latest.website !== scope.website || !scope.active()) throw new CloudroomError("The account usage refresh was cancelled.");
+    return value;
   }
 
   /** The account's Cloud environment, shared with the website: variables (names only), repos, and the setup script. */

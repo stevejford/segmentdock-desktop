@@ -24,7 +24,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-async function fixture(options: { session?: string; provider?: string; codeFrom?: string; shared?: boolean; directory?: boolean } = {}) {
+async function fixture(options: { session?: string; provider?: string; codeFrom?: string; shared?: boolean; directory?: boolean; usage?: boolean } = {}) {
   const harness = await createTestAppHarness();
   const { host } = seedHostSession(harness.deps);
   const { project } = seedProjectWithSource(harness.deps, { hostId: host.id });
@@ -40,12 +40,24 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
   let start: () => Promise<Response> = async () => Response.json({ code: "codex_usage_limit", error: "SECRET-CANARY" }, { status: 409 });
   let prompt: () => Promise<Response> = async () => Response.json({ session_id: "cr_first-start", receipt: { request_id: `first_${thread.id}`, command: "prompt", state: "accepted", input: {} }, saving: {} }, { status: 202 });
   let cancel: () => Promise<Response> = async () => Response.json(cancelled);
+  const accountState = { selected: "a", automatic: false, accounts: options.usage ? ["a", "b"].map(id => ({ id, name: null, email: `${id}@example.test`, plan: "pro", accountId: id, error: null, accessToken: `synthetic-${id}`, expiresAt: now + 10 * 86400_000 })) : [] };
+  let accountList: () => Promise<Response> = async () => Response.json(accountState);
+  let usage: () => Promise<Response> = async () => Response.json({ rate_limit: { primary_window: { used_percent: 18, reset_at: (now + 3600_000) / 1000, limit_window_seconds: 18000 } } });
+  let publish: () => Promise<Response> = async () => Response.json({});
   let coreToken = "x".repeat(40);
   if (options.directory) vi.spyOn(harnessVersions, "macHarnessVersions").mockResolvedValue({});
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     calls.push({ url, body });
+    if (url === `${login.websiteUrl}/api/desktop/codex-accounts`) {
+      expect(new Headers(init?.headers).get("Authorization")).toBe(`Basic ${Buffer.from(`${owner}:${login.sandboxToken}`).toString("base64")}`);
+      if (body?.action === "list") return accountList();
+      if (body?.action === "usage") return publish();
+      throw new Error(`Unexpected account mutation: ${body?.action}`);
+    }
+    if (url === "https://chatgpt.com/backend-api/wham/usage") return usage();
+    if (url === "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits") return Response.json({ available_count: 0, credits: [] });
     if (url === `${login.websiteUrl}/api/desktop/sandboxes`) {
       expect(new Headers(init?.headers).get("Authorization")).toBe(`Basic ${Buffer.from(`${owner}:${login.sandboxToken}`).toString("base64")}`);
       if (body?.action === "startup-quota") return recovery();
@@ -80,7 +92,7 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
   }
   let current = service();
   return {
-    harness, thread, calls, login, project,
+    harness, thread, calls, login, project, accountState,
     service: () => current,
     deliver: () => (current as unknown as { deliver(id: string): Promise<void> }).deliver(thread.id),
     advance: (ms: number) => { now += ms; },
@@ -96,6 +108,9 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
     rejectStart: (fn: typeof start) => { start = fn; },
     rejectPrompt: (fn: typeof prompt) => { prompt = fn; },
     cancel: (fn: typeof cancel) => { cancel = fn; },
+    usage: (fn: typeof usage) => { usage = fn; },
+    publish: (fn: typeof publish) => { publish = fn; },
+    accountList: (fn: typeof accountList) => { accountList = fn; },
     expireCore: () => { coreToken = "y".repeat(40); },
     accept: () => { start = async () => Response.json({ session_id: "cr_first-start", receipt: { request_id: "first-start", command: "start", state: "accepted", input: {} }, saving: {} }, { status: 202 }); },
     cleanup: async () => { services.forEach(item => item.stop()); vi.restoreAllMocks(); vi.unstubAllGlobals(); await harness.cleanup(); reopened.forEach(db => db.$client.close()); },
@@ -105,6 +120,74 @@ async function fixture(options: { session?: string; provider?: string; codeFrom?
 const recoveries = (f: Awaited<ReturnType<typeof fixture>>) => f.calls.filter(call => call.body?.action === "startup-quota");
 const starts = (f: Awaited<ReturnType<typeof fixture>>) => f.calls.filter(call => call.url === "https://core.example.test/v1/sessions");
 const prompts = (f: Awaited<ReturnType<typeof fixture>>) => f.calls.filter(call => call.url.endsWith("/prompts"));
+const reports = (f: Awaited<ReturnType<typeof fixture>>) => f.calls.filter(call => call.url.endsWith("/codex-accounts") && call.body?.action === "usage");
+
+it("awaits cached usage publication before pending recovery and retries a failed report without changing account policy", async () => {
+  const f = await fixture({ usage: true });
+  const gate = deferred<Response>();
+  try {
+    await f.service().codexAccounts.request({ action: "list" });
+    await vi.waitFor(() => expect(reports(f)).toHaveLength(2));
+    const reads = f.calls.filter(call => call.url === "https://chatgpt.com/backend-api/wham/usage").length;
+    f.publish(() => gate.promise);
+    const delivery = f.deliver();
+    await vi.waitFor(() => expect(reports(f)).toHaveLength(4));
+    expect(recoveries(f)).toHaveLength(0);
+    gate.resolve(Response.json({ error: "Report reply lost" }, { status: 503 }));
+    await delivery;
+    expect(recoveries(f)).toHaveLength(1);
+    f.publish(async () => Response.json({}));
+    f.advance(30_001);
+    await f.deliver();
+    expect(reports(f)).toHaveLength(6);
+    expect(recoveries(f)).toHaveLength(2);
+    expect(f.calls.filter(call => call.url === "https://chatgpt.com/backend-api/wham/usage")).toHaveLength(reads);
+    expect(f.accountState).toMatchObject({ selected: "a", automatic: false });
+    expect(f.calls.filter(call => call.url.endsWith("/codex-accounts")).every(call => ["list", "usage"].includes(String(call.body?.action)))).toBe(true);
+    expect(starts(f)).toHaveLength(1);
+    expect(prompts(f)).toHaveLength(0);
+  } finally { gate.resolve(Response.json({})); await f.cleanup(); }
+});
+
+it("rechecks cached provider usage failures during pending startup without an Accounts visit", async () => {
+  const f = await fixture({ usage: true });
+  try {
+    f.usage(async () => new Response(null, { status: 503 }));
+    await f.service().codexAccounts.request({ action: "list" });
+    expect(reports(f)).toHaveLength(0);
+    f.usage(async () => Response.json({ rate_limit: { primary_window: { used_percent: 18, reset_at: (Date.now() + 3600_000) / 1000 } } }));
+    await f.deliver();
+    expect(reports(f)).toHaveLength(2);
+    expect(recoveries(f)).toHaveLength(1);
+    expect(f.calls.filter(call => call.url === "https://chatgpt.com/backend-api/wham/usage")).toHaveLength(4);
+    expect(reports(f).every(call => JSON.stringify(call.body).includes('"usedPercent":18'))).toBe(true);
+  } finally { await f.cleanup(); }
+});
+
+it.each(["stop", "epoch", "owner", "website"])("does not publish usage or enroll after %s changes during the refresh", async kind => {
+  const f = await fixture({ usage: true });
+  const gate = deferred<Response>();
+  try {
+    if (kind === "website") f.accountList(() => gate.promise);
+    else f.usage(() => gate.promise.then(response => response.clone()));
+    const delivery = f.deliver();
+    await vi.waitFor(() => expect(f.calls.filter(call => kind === "website" ? call.url.endsWith("/codex-accounts") : call.url === "https://chatgpt.com/backend-api/wham/usage")).toHaveLength(kind === "website" ? 1 : 2));
+    const accountCalls = f.calls.filter(call => call.url.endsWith("/codex-accounts")).length;
+    if (kind === "stop") await f.service().control(f.thread.id, "stop");
+    if (kind === "epoch") f.service().stop();
+    if (kind === "owner") await writeFile(join(f.harness.config.dataDir, "cloudroom.json"), JSON.stringify({ ...f.login, account: { ...f.login.account, id: "22222222-2222-4222-8222-222222222222" } }), { mode: 0o600 });
+    if (kind === "website") await writeFile(join(f.harness.config.dataDir, "cloudroom.json"), JSON.stringify({ ...f.login, websiteUrl: "http://127.0.0.1:8" }), { mode: 0o600 });
+    gate.resolve(Response.json(kind === "website" ? f.accountState : { rate_limit: { primary_window: { used_percent: 18 } } }));
+    await delivery;
+    expect(reports(f)).toHaveLength(0);
+    expect(recoveries(f)).toHaveLength(0);
+    expect(f.calls.filter(call => call.url.endsWith("/codex-accounts"))).toHaveLength(accountCalls);
+    expect(f.calls.some(call => call.url.startsWith("http://127.0.0.1:8/"))).toBe(false);
+    if (kind === "website") expect(f.calls.some(call => call.url.startsWith("https://chatgpt.com/"))).toBe(false);
+    expect(starts(f)).toHaveLength(1);
+    expect(prompts(f)).toHaveLength(0);
+  } finally { gate.resolve(Response.json({})); await f.cleanup(); }
+});
 
 it("keeps the exact first prompt/model/request pending across restart and polls before one resumed Core start", async () => {
   const f = await fixture();

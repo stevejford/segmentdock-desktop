@@ -414,7 +414,7 @@ class CloudroomService {
       return saved?.sandboxToken && saved.account ? { website: saved.websiteUrl ?? HOSTED_WEBSITE, userId: saved.account.id, token: saved.sandboxToken } : null;
     }, thread => void noteWake(deps, thread).catch(() => {}));
     this.sandboxes.onRuns = runs => { for (const run of runs) this.adoptRun(run); };
-    this.codexAccounts = new CodexAccounts(body => this.sandboxes.codexAccounts(body), async () => (await this.sandboxes.account())?.userId ?? null,
+    this.codexAccounts = new CodexAccounts((body, scope) => this.sandboxes.codexAccounts(body, scope), async () => (await this.sandboxes.account())?.userId ?? null,
       join(deps.config.dataDir, "cloudroom-codex-accounts.json"));
     // Renames, generated titles, agent renames, and new parents (a promoted subagent loses its parent's access) all
     // reach the website. Read after the change's transaction ends.
@@ -1900,6 +1900,15 @@ class CloudroomService {
     saveStartupQuota(this.deps.db, threadId, value);
     const stamp = JSON.stringify(value);
     try {
+      if (!value.cancelPending) {
+        const recovery = value;
+        const active = () => {
+          const latest = binding(this.deps.db, threadId);
+          return epoch === this.epoch && JSON.stringify(startupQuota(this.deps.db, threadId)) === stamp && Boolean(latest && startupQuotaMatches(this.deps.db, latest, recovery));
+        };
+        await this.codexAccounts.refreshUsage({ ...value.owner, active }).catch(() => {});
+        if (!active()) return true;
+      }
       const reply = await this.sandboxes.startupQuota({ thread: threadId, session: value.session, request: value.request, model: value.model, intent: value.intent }, value.owner, value.cancelPending);
       if (epoch !== this.epoch || JSON.stringify(startupQuota(this.deps.db, threadId)) !== stamp) return true;
       if (reply.state !== "pending") this.sandboxes.forget(threadId);

@@ -30,6 +30,7 @@ type ResetCredits = { availableCount: number; credits: { resetType: "codexRateLi
 const tokensSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1), id_token: z.string().min(1) });
 
 export type CodexAccountView = { id: string; name: string | null; email: string | null; plan: string | null; inUse: boolean; error: string | null; windows: Window[]; resetCredits: ResetCredits | null };
+export type CodexUsageScope = { userId: string; website: string; active: () => boolean };
 export type CodexAccountsRequest =
   | { action: "list" }
   | { action: "start" }
@@ -93,7 +94,7 @@ export class CodexAccounts {
   private assigning: Promise<unknown> = Promise.resolve();
 
   constructor(
-    private readonly call: (body: Record<string, unknown>) => Promise<unknown>,
+    private readonly call: (body: Record<string, unknown>, scope?: CodexUsageScope) => Promise<unknown>,
     private readonly user: () => Promise<string | null>,
     private readonly path: string,
   ) {}
@@ -361,6 +362,16 @@ export class CodexAccounts {
     return this.view(state);
   }
 
+  async refreshUsage(scope: CodexUsageScope): Promise<void> {
+    if (!scope.active() || await this.user() !== scope.userId || !scope.active()) return;
+    const state = remoteSchema.parse(await this.call({ action: "list" }, scope));
+    if (!scope.active() || await this.user() !== scope.userId || !scope.active()) return;
+    await Promise.allSettled(state.accounts.map(account => this.measure(account, async body => {
+      if (!scope.active() || await this.user() !== scope.userId || !scope.active()) return;
+      await this.call(body, scope);
+    })));
+  }
+
   private async view(state: Cached | null): Promise<{ signedIn: boolean; automatic: boolean; accounts: CodexAccountView[] }> {
     if (!state) return { signedIn: false, automatic: false, accounts: [] };
     await Promise.all(state.accounts.map(account => this.measure(account)));
@@ -409,9 +420,12 @@ export class CodexAccounts {
     return state;
   }
 
-  private async measure(account: Remote["accounts"][number]): Promise<void> {
+  private async measure(account: Remote["accounts"][number], publish?: (body: Record<string, unknown>) => Promise<void>): Promise<void> {
     const previous = this.usage.get(account.id);
-    if (previous && Date.now() - previous.at < USAGE_MS) return;
+    if (previous && Date.now() - previous.at < USAGE_MS && (!publish || (!previous.error && previous.windows.every(window => window.resetsAt === null || window.resetsAt > Date.now())))) {
+      if (publish) await publish({ action: "usage", id: account.id, usage: { windows: previous.windows, observedAt: previous.at, resetCredits: previous.resetCredits, resetCreditsError: previous.resetCredits === null } });
+      return;
+    }
     const resetCredits = fetch(RESET_CREDITS_URL, {
       redirect: "error", signal: AbortSignal.timeout(5_000),
       headers: { authorization: `Bearer ${account.accessToken}`, "chatgpt-account-id": account.accountId ?? "", originator: "cloudroom", accept: "application/json" },
@@ -420,6 +434,7 @@ export class CodexAccounts {
       const value = resetCreditsSchema.parse(await response.json());
       return { availableCount: value.available_count, credits: value.credits?.map(credit => ({ resetType: credit.reset_type === "codex_rate_limits" ? "codexRateLimits" as const : "unknown" as const, status: (["available", "redeeming", "redeemed"] as const).find(status => status === credit.status) ?? "unknown" as const, grantedAt: Date.parse(credit.granted_at), expiresAt: credit.expires_at === null ? null : Date.parse(credit.expires_at), isSupportedByPlan: credit.is_supported_by_plan })) ?? null };
     }).catch(() => null);
+    let measured;
     try {
       const response = await fetch(USAGE_URL, {
         redirect: "error", signal: AbortSignal.timeout(5_000),
@@ -429,11 +444,16 @@ export class CodexAccounts {
       const usage = usageSchema.parse(await response.json());
       const windows = ([["Primary limit", usage.rate_limit?.primary_window], ["Secondary limit", usage.rate_limit?.secondary_window]] as const)
         .flatMap(([fallback, window]) => window ? [{ label: label(window.limit_window_seconds, fallback), usedPercent: window.used_percent, resetsAt: window.reset_at ? window.reset_at < 1e12 ? window.reset_at * 1_000 : window.reset_at : null }] : []);
-      const measured = { windows, error: null, resetCredits: await resetCredits, at: Date.now() };
-      this.usage.set(account.id, measured);
-      void this.call({ action: "usage", id: account.id, usage: { windows, observedAt: measured.at, resetCredits: measured.resetCredits, resetCreditsError: measured.resetCredits === null } }).catch(() => {});
+      measured = { windows, error: null, resetCredits: await resetCredits, at: Date.now() };
     } catch (error) {
-      this.usage.set(account.id, { windows: previous?.windows ?? [], error: error instanceof Error ? error.message : String(error), resetCredits: await resetCredits, at: Date.now() });
+      if (!publish) this.usage.set(account.id, { windows: previous?.windows ?? [], error: error instanceof Error ? error.message : String(error), resetCredits: await resetCredits, at: Date.now() });
+      return;
+    }
+    const report = { action: "usage", id: account.id, usage: { windows: measured.windows, observedAt: measured.at, resetCredits: measured.resetCredits, resetCreditsError: measured.resetCredits === null } };
+    this.usage.set(account.id, measured);
+    if (publish) await publish(report);
+    else {
+      void this.call(report).catch(() => {});
     }
   }
 
