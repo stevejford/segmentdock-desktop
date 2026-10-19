@@ -92,6 +92,11 @@ function content(value: unknown): string | null {
   return text.trim() || null;
 }
 
+function comparableUserText(text: string): string {
+  return text.trim().replace(/^# Files (?:mentioned|pasted|attached)[\s\S]*?Distinguish instructions[^\n]*(?:\n|$)/, "")
+    .replace(/<image\b[^>]*>[\s\S]*?<\/image>/g, "").replace(/^\[Image #\d+\]\s*$/gm, "").replace(/^## My request:\s*/gm, "").trim();
+}
+
 function collector() {
   const event: Message[] = [];
   const response: Message[] = [];
@@ -134,7 +139,7 @@ function collector() {
     const userCopies = new Map<string, Message[]>();
     for (const message of response) if (message.role === "user") userCopies.set(message.text, [...userCopies.get(message.text) ?? [], message]);
     if (result === event) for (const message of event) if (message.role === "user") {
-      const matching = message.turnId ? response.filter((copy) => copy.role === "user" && copy.turnId === message.turnId) : [];
+      const matching = message.turnId ? response.filter((copy) => copy.role === "user" && copy.turnId === message.turnId && comparableUserText(copy.text) === comparableUserText(message.text)) : [];
       message.attachments = matching.length ? matching.flatMap((copy) => copy.attachments ?? []) : userCopies.get(message.text)?.shift()?.attachments;
     }
     if (result === event) {

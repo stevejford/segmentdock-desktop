@@ -3,10 +3,10 @@ import { mkdir, open, readdir, readFile, rename, stat, writeFile } from "node:fs
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { events, findOrCreateProjectByLocalPathSource, threads, type StoredEventRow } from "@cloudroom/db";
-import { importMessageAttachments, type NativeAttachment } from "./session-import-attachments.js";
+import { importMessageAttachments, messageAttachments, type NativeAttachment } from "./session-import-attachments.js";
 import { THREAD_IMPORT_OPERATION, type PromptInput } from "@cloudroom/domain";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
@@ -92,6 +92,7 @@ export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
   const rows = deps.db.select().from(events).where(and(eq(events.threadId, threadId), eq(events.type, "client/turn/requested"), sql`${events.sequence} < ${boundary}`)).orderBy(events.sequence).all();
   const updates: { id: string; before: string; after: string }[] = [];
   let restored = 0;
+  let removed = 0;
   const unavailable = new Set<string>();
   const occurrences = new Map<string, number>();
   const native = new Map<string, NativeAttachment[][]>();
@@ -104,14 +105,20 @@ export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
     const originalText = payload.input?.find((part: PromptInput) => part.type === "text")?.text ?? "";
     const occurrence = occurrences.get(originalText) ?? 0;
     occurrences.set(originalText, occurrence + 1);
-    const copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, native.get(originalText)?.[occurrence] ?? [], payload.input);
+    const sourceAttachments = native.get(originalText)?.[occurrence] ?? [];
+    const expectedPrefixes = [...messageAttachments(text), ...sourceAttachments].map((entry) => `codex-${createHash("sha256").update(entry.path).digest("hex").slice(0, 16)}-`);
+    const unrelated = (part: PromptInput) => !!session && (part.type === "localImage" || part.type === "localFile") && /^codex-[a-f0-9]{16}-[a-f0-9]{64}(\.[a-z0-9]{1,10})?$/.test(part.path) && !expectedPrefixes.some((prefix) => part.path.startsWith(prefix));
+    const removeCount = payload.input.filter(unrelated).length;
+    const copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, sourceAttachments, payload.input);
     const additions = copied.input.filter((part) => !payload.input.some((existing: PromptInput) => "path" in existing && "path" in part && existing.path === part.path));
     for (const name of copied.unavailable) unavailable.add(name);
     const note = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
     const staleNote = (part: PromptInput, index: number) => index > 0 && part.type === "text" && part.text.startsWith("Unavailable attachments: ") && part.text !== note;
     const clearedNote = payload.input.some(staleNote);
-    if (!additions.length && !clearedNote && (!note || text.includes(note))) continue;
+    if (!additions.length && !removeCount && !clearedNote && (!note || text.includes(note))) continue;
     if (clearedNote) payload.input = payload.input.filter((part: PromptInput, index: number) => !staleNote(part, index));
+    payload.input = payload.input.filter((part: PromptInput) => !unrelated(part));
+    removed += removeCount;
     payload.input.push(...additions);
     if (note && !payload.input.some((part: PromptInput) => part.type === "text" && (part.text === note || part.text.endsWith(`\n\n${note}`)))) payload.input.push({ type: "text", text: note, mentions: [] });
     const after = JSON.stringify(payload);
@@ -128,7 +135,7 @@ export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
     }
   });
   if (updates.length) deps.hub.notifyThread(threadId, ["history-rewritten"]);
-  return { restored, unavailable: [...unavailable], updatedMessages: updates.length };
+  return { restored, unavailable: [...unavailable], updatedMessages: updates.length, ...(removed ? { removed } : {}) };
 }
 
 async function run(deps: AppDeps, hostId: string, wanted: { harness: SessionHarness; id: string }[]): Promise<SessionImportResult> {
