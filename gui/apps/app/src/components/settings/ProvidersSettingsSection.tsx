@@ -191,7 +191,7 @@ function Cells({
 }) {
   return (
     <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 pl-8 sm:contents">
-      <Cell label="Mac" className={CELL.mac}>
+      <Cell label="Local" className={CELL.mac}>
         {mac}
       </Cell>
       {showCloud ? (
@@ -209,7 +209,7 @@ function Cells({
 
 const DASH = <span className="text-muted-foreground/50">–</span>;
 const MAC_ONLY = (
-  <span className="text-xs text-muted-foreground">Mac only</span>
+  <span className="text-xs text-muted-foreground">Local only</span>
 );
 
 function Check({ label }: { label: string }) {
@@ -260,7 +260,7 @@ function MacLogin({
   if (state === undefined) return null;
   if (state.status !== "unauthenticated" && state.status !== "expired") {
     return state.status === "ready" ? (
-      <Check label={`Signed in to ${provider.displayName} on this Mac`} />
+      <Check label={`Signed in to ${provider.displayName} on this computer`} />
     ) : (
       DASH
     );
@@ -335,7 +335,7 @@ function CloudLogin({ provider }: { provider: ProviderInfo }) {
   // Cursor (ADR 0161) and the rest can't run in Cloud.
   return cloudCanRunHarness(provider.id) ? (
     <Check
-      label={`${provider.displayName} runs in the Cloud with this Mac's login`}
+      label={`${provider.displayName} runs in the Cloud with this computer's login`}
     />
   ) : (
     MAC_ONLY
@@ -645,7 +645,7 @@ function TableHeader({ showCloud }: { showCloud: boolean }) {
   return (
     <div className="mb-2.5 hidden items-center gap-3 border-b border-border pb-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground sm:flex">
       <span className="flex-1 pl-16">Agent</span>
-      <span className={cn("text-center", CELL.mac)}>Mac</span>
+      <span className={cn("text-center", CELL.mac)}>Local</span>
       {showCloud ? (
         <span className={cn("text-center", CELL.cloud)}>Cloud</span>
       ) : null}
@@ -798,7 +798,7 @@ export function ProvidersSettingsSection({
   return (
     <SettingsSection
       title="Providers"
-      description="Your agents: logins, versions, updates, and the default. Provider-specific settings are in the tabs above."
+      description="Your agents: logins, versions, updates, and the default for new chats. Existing chats keep their selected provider. Choose Local in the chat to use local-only providers; Cloud lists only its supported providers."
     >
       {providersQuery.isPending ? (
         <p className="text-sm text-muted-foreground">Loading providers…</p>
