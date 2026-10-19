@@ -92,7 +92,7 @@ export function ThreadGoalCard({
           : null
       }
     >
-      <div className="space-y-2 px-3 pb-2.5 pt-2">
+      <div className="max-h-[min(40dvh,24rem)] overflow-y-auto overscroll-contain space-y-2 px-3 pb-2.5 pt-2 [overflow-wrap:anywhere]">
         <p className="whitespace-pre-wrap text-xs leading-relaxed text-foreground/90">
           {objective.length > 0 ? objective : "No goal objective."}
         </p>

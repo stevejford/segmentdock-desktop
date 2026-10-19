@@ -92,3 +92,20 @@ export function Overview() {
     </StoryCard>
   );
 }
+
+export function LongGoal() {
+  return (
+    <div className="flex h-dvh flex-col justify-end p-4">
+      <ToggleableGoalCard
+        goal={{
+          ...activeGoal,
+          objective: Array.from({ length: 60 }, (_, index) =>
+            `${index + 1}. Inspect the implementation, preserve the evidence, and verify the result before continuing.`,
+          ).join("\n\n"),
+        }}
+        initiallyExpanded
+      />
+      <FauxComposer />
+    </div>
+  );
+}
