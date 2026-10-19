@@ -136,6 +136,15 @@ export function registerCloudCommands(program: Command, getUrl: () => string): v
     const status = await createCliBbSdk(getUrl()).cloudroom.status();
     if (!outputJson(options, status)) console.log(`${status.account?.email ?? "Signed out"}\n${status.signingIn ? "Waiting for browser confirmation" : status.ready ? "Cloud connected" : status.error ?? "Cloud unavailable"}${status.signInError ? `\n${status.signInError}` : ""}`);
   }));
+  const invites = group.command("invites").description("List or create account invitation links");
+  invites.command("list").option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
+    const result = await createCliBbSdk(getUrl()).cloudroom.invites();
+    if (!outputJson(options, result)) console.log(`${result.left} lifetime invitations left\n${result.codes.map(item => `${item.used ? "Accepted" : "Available"} · ${item.url ?? item.code}`).join("\n")}`);
+  }));
+  invites.command("create").requiredOption("--request-id <id>", "Reuse this ID after an uncertain response").option("--json", "Print JSON").action(action(async (options: JsonOutputOptions & { requestId: string }) => {
+    const result = await createCliBbSdk(getUrl()).cloudroom.createInvite({ requestId: options.requestId });
+    if (!outputJson(options, result)) console.log(JSON.stringify(result));
+  }));
   const codex = group.command("codex").description("Connect Codex on your cloud VM");
   codex.command("status").option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
     const result = await createCliBbSdk(getUrl()).cloudroom.codexAuth();

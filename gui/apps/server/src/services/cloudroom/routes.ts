@@ -180,8 +180,9 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
   });
   app.get("/api/v1/cloudroom/account/invites", async (context) => context.json(await cloudroom(deps).sandboxes.invites("list")));
   app.post("/api/v1/cloudroom/account/invites", async (context) => {
-    z.object({}).strict().parse(await context.req.json());
-    return context.json(await cloudroom(deps).sandboxes.invites("create"));
+    const input = z.object({ requestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/).optional() }).strict().safeParse(await context.req.json().catch(() => null));
+    if (!input.success) throw new ApiError(400, "invalid_invite_request", "Use an optional requestId with 8–80 letters, numbers, underscores or hyphens.");
+    return context.json(await cloudroom(deps).sandboxes.invites("create", input.data.requestId));
   });
   app.post("/api/v1/cloudroom/account/more-usage", async (context) => {
     z.object({}).strict().parse(await context.req.json());

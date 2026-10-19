@@ -411,10 +411,10 @@ export class SandboxDirectory {
   }
 
   /** The member's friend invite codes. `create` makes one more, up to 3 for life (ADR 0169). `waiting` is the waitlist size, or null. */
-  async invites(action: "list" | "create") {
-    const value = await this.call({ action }, "invites");
+  async invites(action: "list" | "create", requestId?: string) {
+    const value = await this.call({ action, ...(requestId ? { requestId } : {}) }, "invites");
     const joined = z.object({ name: z.string().nullable(), at: z.string() }).optional();
-    return z.object({ codes: z.array(z.object({ code: z.string(), used: z.boolean(), url: z.string().optional(), joined })), left: z.number(), created: z.string().nullable(), waiting: z.number().nullable().default(null) }).parse(value);
+    return z.object({ codes: z.array(z.object({ code: z.string(), used: z.boolean(), url: z.string().optional(), joined })), left: z.number(), created: z.string().nullable(), waiting: z.number().nullable().default(null), inviteOnly: z.boolean().default(true) }).parse(value);
   }
 
   /** Whether the website judges a generated thread title too vague to keep, at the user's sensitivity (2–5). */

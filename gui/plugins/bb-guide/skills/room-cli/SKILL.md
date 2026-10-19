@@ -88,3 +88,7 @@ Resolve IDs before mutation. Prefer JSON for scripts. Confirm actual results and
 `room-cli import codex-refresh <thread-id> --json` copies the latest original Codex history into a new idle Local thread. The same action is available in an imported Codex thread's three-dot menu as **Reimport from Codex (new copy)**. The existing SegmentDock chat and original Codex history stay untouched; conversations are not merged. The source account and original session must still match. No model prompt is sent. Normal imports continue excluding previously imported or deleted sources.
 
 Codex imports preserve explicitly attached local files, screenshots and supported embedded images in project attachment storage. Shared Markdown links remain in the message. Routine tool screenshots and tool-use counters are not imported as attachments. Missing, unsafe or oversized files are listed as unavailable (10 MiB/image, 25 MiB/file, 100 files and 100 MiB per message). For an older import, use **Restore attached files** in the thread menu or `room-cli import codex-attachments <thread-id> --json`. This recovers references recorded in the imported user messages without changing their original text or invoking a model.
+
+Account invitations: `room-cli cloud invites list --json`; create with
+`room-cli cloud invites create --request-id ID --json`. Reuse the same ID after
+an uncertain response. SegmentDock referrals grant no workspace access or credits.

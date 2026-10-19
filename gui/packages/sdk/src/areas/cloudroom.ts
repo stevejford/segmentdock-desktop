@@ -1,6 +1,14 @@
 import type { CreateSdkAreaArgs } from "./common.js";
 import type { CloudQuotaRecovery, TeleportProgress } from "@cloudroom/domain";
 
+export interface CloudroomInvites {
+  codes: { code: string; used: boolean; url?: string; joined?: { name: string | null; at: string } }[];
+  left: number;
+  created: string | null;
+  waiting: number | null;
+  inviteOnly: boolean;
+}
+
 export interface CloudroomStorage {
   enabled: boolean;
   level: "normal" | "low_space" | "blocked";
@@ -204,6 +212,8 @@ export interface CloudroomArea {
   setCopyLogins(enabled: boolean): Promise<void>;
   environment(signal?: AbortSignal): Promise<CloudEnvironment>;
   updateEnvironment(change: CloudEnvironmentChange): Promise<CloudEnvironment>;
+  invites(signal?: AbortSignal): Promise<CloudroomInvites>;
+  createInvite(input?: { requestId?: string }): Promise<CloudroomInvites>;
   autoDelete(signal?: AbortSignal): Promise<{ days: AutoDeleteDays }>;
   /** Lists, creates, changes, runs, or deletes cloud automations. */
   automations(input: CloudAutomationRequest): Promise<{ automations?: CloudAutomation[]; automation?: CloudAutomation; ok?: boolean }>;
@@ -336,6 +346,8 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     setCopyLogins: (enabled) => transport.readVoid(request("/copy-logins", { enabled })),
     environment: (signal) => transport.readJson(request("/environment", undefined, signal)) as Promise<CloudEnvironment>,
     updateEnvironment: (change) => transport.readJson(request("/environment", change)) as Promise<CloudEnvironment>,
+    invites: (signal) => transport.readJson(request("/invites", undefined, signal)) as Promise<CloudroomInvites>,
+    createInvite: (input = {}) => transport.readJson(request("/invites", input)) as Promise<CloudroomInvites>,
     autoDelete: (signal) => transport.readJson(request("/auto-delete", undefined, signal)) as Promise<{ days: AutoDeleteDays }>,
     automations: (input) => transport.readJson(request("/automations", input)) as Promise<{ automations?: CloudAutomation[]; automation?: CloudAutomation; ok?: boolean }>,
     setAutoDelete: (days) => transport.readJson(request("/auto-delete", { days })) as Promise<{ days: AutoDeleteDays }>,

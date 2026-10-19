@@ -23,7 +23,7 @@ const sentAtom = atomWithStorage<string[]>("cloudroom.invites.sent", [],
 
 const invitesSchema = z.object({
   codes: z.array(z.object({ code: z.string(), used: z.boolean(), url: z.string().optional(), joined: z.object({ name: z.string().nullable(), at: z.string() }).optional() })),
-  left: z.number(), created: z.string().nullable(), waiting: z.number().nullable().optional(),
+  left: z.number(), created: z.string().nullable(), waiting: z.number().nullable().optional(), inviteOnly: z.boolean().default(true),
 });
 type Invites = z.infer<typeof invitesSchema>;
 type Code = Invites["codes"][number];
@@ -33,15 +33,16 @@ const STAMPS: Record<Status, { text: string; ink?: boolean; sent?: boolean }> = 
 const DOTS: Record<Status, string> = { joined: "#8d8676", sent: "#e0a21b", ready: "#8fbf00" };
 const day = (at: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const pad = (number: number) => String(number).padStart(2, "0");
-async function invites(method: "GET" | "POST", signal?: AbortSignal) {
+async function invites(method: "GET" | "POST", signal?: AbortSignal, requestId?: string) {
   const response = await fetchWithAppSurface("/api/v1/cloudroom/account/invites", {
-    method, signal, ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}),
+    method, signal, ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestId ? { requestId } : {}) } : {}),
   });
   const value = await response.json().catch(() => null) as unknown;
   if (!response.ok) throw new Error((value as { message?: string } | null)?.message ?? "Invite codes are unavailable right now.");
   return invitesSchema.parse(value);
 }
 const format = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
+const displayCode = (code: string) => code.length > 12 ? `${code.slice(0, 4)}…${code.slice(-4)}` : format(code);
 const INVITES_KEY = ["cloudroom-invites"];
 const manualAtom = atom(false);
 const nothingToShare = (data: Invites) => data.left === 0 && data.codes.every((item) => item.used);
@@ -102,8 +103,8 @@ export function InviteSettingsCard() {
     <div data-testid="settings-invite-card" className="flex min-h-13 items-center gap-3 rounded-lg bg-surface-recessed py-2 pr-2.5 pl-4">
       <TicketIcon className="text-muted-foreground" />
       <p className="min-w-0 flex-1 text-sm">
-        <span className="font-medium text-foreground">Enjoying Cloudroom?</span>{" "}
-        <span className="text-muted-foreground">It's invite-only. Share it with up to 3 friends.</span>
+        <span className="font-medium text-foreground">Enjoying {list.data.inviteOnly ? "Cloudroom" : "SegmentDock"}?</span>{" "}
+        <span className="text-muted-foreground">{list.data.inviteOnly ? "It's invite-only. Share it with up to 3 friends." : "Sign-up is open. Share up to 3 referral invitations."}</span>
       </p>
       {left <= 3 && (
         <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -130,9 +131,22 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
   const [picked, setPicked] = useState<string | null>(null);
   const status = (item: Code): Status => item.used ? "joined" : sent.includes(item.code) ? "sent" : "ready";
   const client = useQueryClient();
+  const accountId = useCloudroomAccount().data?.account?.id;
+  const pendingId = useRef<string | null>(null);
+  const pendingKey = accountId ? `segmentdock.invites.pending:${accountId}` : null;
   const create = useMutation({
-    mutationFn: () => invites("POST"),
+    mutationFn: () => {
+      if (data.inviteOnly) return invites("POST");
+      if (!pendingKey) throw new Error("Sign in to create an invitation.");
+      const saved = localStorage.getItem(pendingKey);
+      const requestId = saved && /^[A-Za-z0-9_-]{8,80}$/.test(saved) ? saved : crypto.randomUUID();
+      localStorage.setItem(pendingKey, requestId);
+      pendingId.current = requestId;
+      return invites("POST", undefined, requestId);
+    },
     onSuccess: (result) => {
+      if (pendingKey && pendingId.current && localStorage.getItem(pendingKey) === pendingId.current) localStorage.removeItem(pendingKey);
+      pendingId.current = null;
       client.setQueryData(INVITES_KEY, { ...result, waiting: data.waiting });
       setPicked(result.created ?? result.codes.find((item) => status(item) === "ready")?.code ?? null);
     },
@@ -152,6 +166,7 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
   useEffect(() => { root.current?.focus(); }, []);
   const next = () => setStep((value) => value + 1);
   const waiting = data.waiting ?? null;
+  const ticketKicker = data.inviteOnly ? "Cloudroom · admit one" : "SegmentDock · referral";
   // Admins have unlimited codes, so the rail shows their newest 2 and one to make.
   const member = data.left + data.codes.length <= 3;
   const number = ticket ? data.codes.indexOf(ticket) + 1 : data.codes.length + 1;
@@ -180,23 +195,23 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
 
   const steps: { title: ReactNode; lede: string; actions: ReactNode; art: ReactNode }[] = [
     {
-      title: waiting === null ? <>The line is <em>long</em>.</> : <>{waiting.toLocaleString("en-US")} people<br />joined the <em>waitlist</em>.</>,
-      lede: "Your ticket lets a friend skip the waitlist and start using Cloudroom today.",
+      title: !data.inviteOnly ? <>Build with<br /><em>friends</em>.</> : waiting === null ? <>The line is <em>long</em>.</> : <>{waiting.toLocaleString("en-US")} people<br />joined the <em>waitlist</em>.</>,
+      lede: data.inviteOnly ? "Your ticket lets a friend skip the waitlist and start using Cloudroom today." : "SegmentDock sign-up is open. A referral connects this invitation to your friend without sharing accounts or workspaces.",
       actions: <Primary onClick={next}>Continue <Arrow /></Primary>,
       art: (
-        <Ticket style={{ left: 90, top: 220, transform: "rotate(-4deg) scale(1.15)" }} number="No." label="WAITLIST" kicker="Cloudroom · waitlist"
-          title={waiting === null ? "In line" : `No. ${(waiting + 1).toLocaleString("en-US")}`} sub="Your friend's spot in line" foot="NOT YET" stamp={{ text: "WAIT", ink: true }} />
+        <Ticket style={{ left: 90, top: 220, transform: "rotate(-4deg) scale(1.15)" }} number="No." label={data.inviteOnly ? "WAITLIST" : "REFERRAL"} kicker={data.inviteOnly ? "Cloudroom · waitlist" : "SegmentDock · open sign-up"}
+          title={!data.inviteOnly ? "Welcome" : waiting === null ? "In line" : `No. ${(waiting + 1).toLocaleString("en-US")}`} sub={data.inviteOnly ? "Your friend's spot in line" : "Their own account and workspace"} foot={data.inviteOnly ? "NOT YET" : "OPEN SIGN-UP"} stamp={{ text: data.inviteOnly ? "WAIT" : "OPEN", ink: true }} />
       ),
     },
     {
       title: <>Three tickets.<br /><em>Yours</em> for life.</>,
-      lede: "Each one lets one friend in. No refills.",
+      lede: data.inviteOnly ? "Each one lets one friend in. No refills." : "Three lifetime referral invitations. They do not change anyone's plan, credits or workspace access.",
       actions: <Primary onClick={next}>Continue <Arrow /></Primary>,
       art: [2, 1, 0].map((index) => {
         const made = data.codes[index];
         return (
-          <Ticket key={index} style={TRIO[index]} number={`0${index + 1}`} label={`NO. ${index + 1} OF 3`} title={index === 0 ? <Highlight>Invite</Highlight> : "Invite"}
-            sub="Lets one friend in." foot={made && !made.used ? format(made.code) : "••••-••••"} used={made?.used}
+          <Ticket kicker={ticketKicker} key={index} style={TRIO[index]} number={`0${index + 1}`} label={`NO. ${index + 1} OF 3`} title={index === 0 ? <Highlight>Invite</Highlight> : "Invite"}
+            sub={data.inviteOnly ? "Lets one friend in." : "A referral for one friend."} foot={made && !made.used ? displayCode(made.code) : "••••-••••"} used={made?.used}
             stamp={made ? STAMPS[status(made)] : { text: "UNUSED" }} />
         );
       }),
@@ -205,19 +220,19 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
       ...final,
       art: <>
         {!data.codes.length && <>
-          <Ticket dim style={{ left: 150, top: 110, transform: "rotate(7deg) scale(.9)" }} number="" label="" title="Invite" foot="••••-••••" />
-          <Ticket dim style={{ left: 120, top: 170, transform: "rotate(3deg) scale(.95)" }} number="" label="" title="Invite" foot="••••-••••" />
+          <Ticket kicker={ticketKicker} dim style={{ left: 150, top: 110, transform: "rotate(7deg) scale(.9)" }} number="" label="" title="Invite" foot="••••-••••" />
+          <Ticket kicker={ticketKicker} dim style={{ left: 120, top: 170, transform: "rotate(3deg) scale(.95)" }} number="" label="" title="Invite" foot="••••-••••" />
         </>}
-        <Ticket style={data.codes.length ? { left: 60, top: 140, transform: "rotate(-4deg) scale(1.15)" } : { left: 80, top: 250, transform: "rotate(-4deg) scale(1.2)" }}
+        <Ticket kicker={ticketKicker} style={data.codes.length ? { left: 60, top: 140, transform: "rotate(-4deg) scale(1.15)" } : { left: 80, top: 250, transform: "rotate(-4deg) scale(1.2)" }}
           number={pad(number)} label={number <= 3 ? `NO. ${number} OF 3` : `NO. ${number}`} title={state === "joined" ? "Invite" : <Highlight>Invite</Highlight>}
-          sub={state === "joined" ? (ticket!.joined ? `${ticket!.joined.name ?? "A friend"} joined · ${day(ticket!.joined.at)}` : "Used") : state === "sent" ? "Sent · not accepted yet" : "One click lets them in."}
-          foot={ticket ? format(ticket.code) : "••••-••••"} live={Boolean(ticket)} used={state === "joined"} stamp={state ? STAMPS[state] : { text: "UNUSED" }} />
+          sub={state === "joined" ? (ticket!.joined ? `${ticket!.joined.name ?? "A friend"} joined · ${day(ticket!.joined.at)}` : "Used") : state === "sent" ? "Sent · not accepted yet" : (data.inviteOnly ? "One click lets them in." : "Your friend signs in and accepts.")}
+          foot={ticket ? displayCode(ticket.code) : "••••-••••"} live={Boolean(ticket)} used={state === "joined"} stamp={state ? STAMPS[state] : { text: "UNUSED" }} />
         {data.codes.length > 0 && (
           <div className="absolute top-[480px] left-9 flex gap-4">
             <p className="absolute -top-[30px] left-0 font-mono text-[11px] tracking-[0.2em] whitespace-nowrap text-[#8d8676] uppercase">Your tickets</p>
             {shown.map((item) => {
               const itemState = status(item);
-              return <Stub key={item.code} number={pad(data.codes.indexOf(item) + 1)} code={format(item.code)} state={itemState} on={item === ticket} onClick={() => setPicked(item.code)}
+              return <Stub key={item.code} number={pad(data.codes.indexOf(item) + 1)} code={displayCode(item.code)} state={itemState} on={item === ticket} onClick={() => setPicked(item.code)}
                 line={itemState === "joined" ? (item.joined?.name ? `${item.joined.name} joined` : "Joined") : itemState === "sent" ? "Sent · waiting" : "Ready to send"} />;
             })}
             {Array.from({ length: blanks }, (_, index) => (
@@ -241,7 +256,7 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
         <div className="w-[44%] shrink-0 pr-8 pl-[8.5%] max-md:w-full max-md:px-7">
           <div className="flex items-center gap-2.5 font-mono text-xs tracking-[0.2em] text-[#8d8676] uppercase">
             <BbLogo className="size-[22px]" />
-            Cloudroom · invite-only
+            {data.inviteOnly ? "Cloudroom · invite-only" : "SegmentDock · open sign-up"}
           </div>
           <h1 className="mt-7 font-serif text-[64px] max-md:mt-5 max-md:text-[42px] leading-[1.02] font-medium tracking-[-0.03em] [&_em]:text-[#bfff00]">{current.title}</h1>
           <p className="mt-5 max-w-[400px] text-lg text-[#bdb5a2] max-md:mt-3 max-md:text-base">{current.lede}</p>
