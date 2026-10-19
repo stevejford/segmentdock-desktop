@@ -1,3 +1,4 @@
+import { MOBILE_BRAND_ICONS, mobileBrandAsset } from "./mobile-brand-assets.js";
 import { serveWithCache } from "./cache.js";
 import { codePage, messagePage, offlinePage } from "./pages.js";
 import {
@@ -286,7 +287,7 @@ export async function mobileManifest(response: Response): Promise<Response> {
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
   headers.set("content-type", "application/manifest+json");
   headers.set("cache-control", "no-store");
-  return new Response(JSON.stringify({ ...value, name: "SegmentDock", short_name: "SegmentDock" }), { headers });
+  return new Response(JSON.stringify({ ...value, name: "SegmentDock", short_name: "SegmentDock", theme_color: "#00D4F5", background_color: "#080B0D", icons: MOBILE_BRAND_ICONS }), { headers });
 }
 
 function sessionToken(request: Request): string | null {
@@ -311,6 +312,10 @@ async function visitor(
     return wantsHtml(request)
       ? messagePage("Not found", "This SegmentDock address does not exist.", 404)
       : text("Not found\n", 404);
+  }
+  if (target === null && PUBLIC_APP_FILES.test(url.pathname)) {
+    const asset = mobileBrandAsset(request, url);
+    if (asset) return asset;
   }
   const stub = env.TUNNEL_DO.get(env.TUNNEL_DO.idFromName(server.handle));
 

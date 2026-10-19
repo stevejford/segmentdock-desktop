@@ -154,6 +154,30 @@ afterAll(async () => {
 });
 
 describe("Cloudroom Connect relay", () => {
+  it("serves immutable owned icons only on registered app origins without changing private routing", async () => {
+    const path = "/icon-192.png?v=segmentdock-four-v1";
+    const before = seen.length;
+    const icon = await fetchRelay(`https://${handle}.${BASE}${path}`);
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("content-type")).toBe("image/png");
+    expect(icon.headers.get("cache-control")).toContain("immutable");
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    expect([...bytes.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const head = await fetchRelay(`https://${handle}.${BASE}${path}`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-length")).toBe(String(bytes.length));
+    expect((await head.arrayBuffer()).byteLength).toBe(0);
+    expect(seen.length).toBe(before);
+    expect((await fetchRelay(`https://unknown.${BASE}${path}`)).status).toBe(404);
+    expect((await fetchRelay(`https://${handle}--5173.${BASE}${path}`)).status).toBe(401);
+    expect((await fetchRelay(`https://${handle}.${BASE}${path}`, { method: "POST" })).status).toBe(401);
+    expect((await fetchRelay(`https://${handle}.${BASE}${path}`, { headers: { upgrade: "websocket" } })).status).toBe(401);
+    const unknown = await fetchRelay(`https://${handle}.${BASE}/icon-not-owned.png?v=segmentdock-four-v1`);
+    expect(await unknown.text()).toContain("mac:app:/icon-not-owned.png");
+    const privateApi = await fetchRelay(`https://${handle}.${BASE}/api/v1/threads`);
+    expect(privateApi.status).toBe(401);
+  });
+
   it("asks the website who the Mac belongs to before registering it", async () => {
     website = () => new MiniflareResponse("no", { status: 403 });
     const rejected = await fetchRelay(`https://${BASE}/api/register`, {
