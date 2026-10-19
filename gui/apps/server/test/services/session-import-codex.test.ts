@@ -123,6 +123,43 @@ describe("Codex native import", () => {
     await expect(stageCodexSession(session)).rejects.toThrow("16 GiB import limit");
   }, 30_000);
 
+  it("keeps a deleted import excluded after normal deletion purges its thread and events", async () => {
+    const f = await fixture();
+    const path = await f.write(f.home, 1, "source-steve", [user("Synthetic test chat"), reply("Synthetic answer")]);
+    const original = await readFile(path);
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, { id: "host-import-delete" });
+      let importing = true;
+      const attaching = (async () => {
+        while (importing) {
+          const queued = await waitForQueuedCommand(harness, ({ command }) => command.type === "environment.attach" || command.type === "project.inspect", 100).catch(() => null);
+          if (queued?.command.type === "project.inspect") await reportQueuedCommandSuccess(harness, queued, { path: queued.command.path, gitRemoteUrl: null });
+          if (queued?.command.type === "environment.attach") await reportQueuedCommandSuccess(harness, queued, { path: queued.command.path, isGitRepo: false, isWorktree: false, branchName: null, defaultBranch: null, transcript: [] });
+        }
+      })();
+      const wanted = [{ harness: "codex" as const, id: id(1) }];
+      let imported;
+      try { imported = await importNativeSessions(harness.deps, host.id, wanted); }
+      finally { importing = false; await attaching; }
+      expect(imported.imported).toHaveLength(1);
+      const threadId = imported.imported[0]!.threadId;
+      const response = await harness.app.request(`/api/v1/threads/${threadId}`, {
+        method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ childThreadsConfirmed: false }),
+      });
+      expect(response.status).toBe(200);
+      expect(getThread(harness.deps.db, threadId)?.deletedAt).toEqual(expect.any(Number));
+      const cleanup = await waitForQueuedCommand(harness, ({ command }) => command.type === "thread.storage.delete" && command.threadId === threadId);
+      await reportQueuedCommandSuccess(harness, cleanup, { providerCheckpointId: null });
+      expect(getThread(harness.deps.db, threadId)).toBeNull();
+      expect(harness.deps.db.select().from(events).where(eq(events.threadId, threadId)).all()).toEqual([]);
+      expect(await listNativeSessions(harness.deps)).toEqual([]);
+      expect(await importNativeSessions(harness.deps, host.id, wanted)).toMatchObject({ imported: [], skipped: [{ harness: "codex", id: id(1) }] });
+      expect(await readFile(path)).toEqual(original);
+      expect((await stat(f.project)).isDirectory()).toBe(true);
+      await expect(waitForQueuedCommand(harness, ({ command }) => command.type === "thread.start", 100)).rejects.toThrow();
+    });
+  }, 60_000);
+
   it.each([true, false])("persists source/history, survives lost map, and defers the fork with original folder present=%s", async (folderPresent) => {
     const f = await fixture();
     await f.write(f.home, 1, "source-steve", [user("Synthetic question"), reply("Synthetic answer")]);

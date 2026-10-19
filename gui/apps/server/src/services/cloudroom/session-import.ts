@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { events, findOrCreateProjectByLocalPathSource, getThread, threads, type StoredEventRow } from "@cloudroom/db";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { events, findOrCreateProjectByLocalPathSource, threads, type StoredEventRow } from "@cloudroom/db";
 import { THREAD_IMPORT_OPERATION } from "@cloudroom/domain";
 import type { AppDeps } from "../../types.js";
 import { createThreadFromRequest } from "../threads/thread-create.js";
@@ -81,12 +81,11 @@ async function findSessions(deps: AppDeps): Promise<Found[]> {
   const known = new Set(deps.db.selectDistinct({ id: events.providerThreadId }).from(events).where(isNotNull(events.providerThreadId)).all().map((row) => row.id));
   const receipts = new Set(deps.db.select({ provider: threads.providerId, id: sql<string>`json_extract(${events.data}, '$.metadata.sourceProviderThreadId')` })
     .from(events).innerJoin(threads, eq(threads.id, events.threadId))
-    .where(and(eq(events.type, "system/operation"), isNull(threads.deletedAt), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all()
+    .where(and(eq(events.type, "system/operation"), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all()
     .map((row) => `${row.provider}:${row.id}`));
   const imported = (session: Found) => {
     if (receipts.has(`${session.harness}:${session.id}`)) return true;
-    const threadId = map[`${session.harness}:${session.id}`];
-    return threadId !== undefined && getThread(deps.db, threadId)?.deletedAt === null;
+    return map[`${session.harness}:${session.id}`] !== undefined;
   };
   const sessions = [...await claudeSessions(), ...await codexSessions(), ...await moreSessions(deps)];
   return sessions.filter((session) => !known.has(session.id) && !imported(session)).sort((a, b) => b.updatedAt - a.updatedAt);
