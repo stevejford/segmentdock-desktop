@@ -354,6 +354,13 @@ export class SandboxDirectory {
   /** `woke` runs after each wake, so the Mac helper lists the new sandbox now instead of at its next minute check. */
   constructor(readonly account: () => Promise<SandboxAccount | null>, private readonly woke: (thread: string) => void = () => {}) {}
 
+  async startupQuota(input: { thread: string; session: string; request: string; model: string; intent: string }, owner: { userId: string; website: string }, cancel = false) {
+    const account = await this.account();
+    if (!account || account.userId !== owner.userId || account.website !== owner.website) throw new CloudroomError("Sign in with this thread's Cloudroom account to recover its start.", 409);
+    const value = await this.call({ action: cancel ? "startup-quota-cancel" : "startup-quota", ...input }, "sandboxes", { account, signal: AbortSignal.timeout(120_000) });
+    return z.object({ state: z.enum(["pending", "restarted", "cancelled"]), issue: z.string().max(2000) }).parse(value);
+  }
+
   /** `only` sends the request solely for that account, so a login started under one account never reaches another. */
   private async call(body: Record<string, unknown>, path = "sandboxes", only?: { account: SandboxAccount; signal: AbortSignal }): Promise<unknown> {
     const account = await this.account();

@@ -29,6 +29,7 @@ import { cliPlace, reportAgentConnect } from "./setup-telemetry.js";
 import { cloudSkills, copyLogins, copyMacGithub, importCodexLogin, importPiLogin, macPiSetup, setupSync, skillInCloud, stopSync, syncStatus } from "./sync.js";
 import { noteWake, setupPreviews, stopPreviews, previewStatus } from "./previews.js";
 import { CloudSecrets } from "./secrets.js";
+import { saveStartupQuota, startupFingerprint, startupQuota, startupQuotaMatches, type StartupQuota } from "./startup-quota.js";
 import { CodexAccounts } from "./codex-accounts.js";
 import { cancelMacCodexLogin, hasMacCodexLogin, macCodexLogin, macCodexLoginExpired, macCursorLogin, revokeDesktopToken, startMacCodexLogin, SANDBOX_PREFIX, SandboxAsleep, SandboxDirectory, sandboxThread, type AutomationRun, type SandboxProject, type SandboxTrigger, type SandboxWakeTrigger } from "./sandboxes.js";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
@@ -382,6 +383,7 @@ class CloudroomService {
   private readonly connectionIssues = new Map<string, Partial<Record<ConnectionPhase, ConnectionIssue>>>();
   private readonly diskFull = new Set<string>();
   private readonly deliveries = new Map<string, Promise<void>>();
+  private readonly startupStops = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
   private epoch = 0;
@@ -1180,7 +1182,7 @@ class CloudroomService {
     const previous = existingThread(this.deps.db);
     if (previous) {
       this.holdRejectedStart(previous.id);
-      if (command(this.deps.db, `first_${previous.id}`)?.state === "failed" && !binding(this.deps.db, previous.id)?.sessionId) await this.retryStart(previous.id);
+      if (command(this.deps.db, `first_${previous.id}`)?.state === "failed" && !binding(this.deps.db, previous.id)?.sessionId) await this.retryStart(previous.id, false);
       else await this.deliver(previous.id);
       return getThread(this.deps.db, previous.id)!;
     }
@@ -1421,6 +1423,10 @@ class CloudroomService {
     const saved = binding(this.deps.db, thread.id);
     if (!saved) throw new ApiError(409, "cloudroom_missing_binding", "Cloud thread has no core binding; native execution is blocked");
     await this.requireOwnThread(saved);
+    if (!saved.sessionId && startupQuota(this.deps.db, thread.id)?.phase === "pending") {
+      await this.cancelStartupQuota(thread.id, "Account recovery was cancelled by a newer message. Your original prompt is saved; retry its start before sending another message.");
+      throw new ApiError(409, "cloudroom_start_failed", "Account recovery was cancelled. Retry the saved start before sending another message.");
+    }
     if (!saved.sessionId && command(this.deps.db, `first_${thread.id}`)?.state === "failed") throw new ApiError(409, "cloudroom_start_failed", "Retry the rejected cloud start before sending more messages. Your original prompt is saved.");
     if (thread.archivedAt || thread.deletedAt) throw new ApiError(409, "thread_not_writable", "Thread is archived or deleted");
     if (payload.sendAt || payload.pluginSubmission) throw new ApiError(409, "cloudroom_unsupported", "Cloud follow-ups use the core queue. Scheduling is not enabled.");
@@ -1489,6 +1495,23 @@ class CloudroomService {
     const saved = binding(this.deps.db, threadId);
     if (!saved) throw new ApiError(409, "cloudroom_missing_binding", "Cloud session is unavailable");
     if (action === "stop" && getThread(this.deps.db, threadId)?.archivedAt) return;
+    if (action === "stop") this.startupStops.set(threadId, (this.startupStops.get(threadId) ?? 0) + 1);
+    if (action === "stop" && saved.sessionId && command(this.deps.db, `first_${threadId}`)?.state === "sending" && startupQuota(this.deps.db, threadId)) {
+      await this.requireOwnThread(saved);
+      saveBinding(this.deps.db, threadId, { queuePaused: true });
+    }
+    if (action === "stop" && !saved.sessionId) {
+      await this.requireOwnThread(saved);
+      saveBinding(this.deps.db, threadId, { queuePaused: true });
+      await this.cancelStartupQuota(threadId, "Account recovery was cancelled by Stop. Your original prompt is saved.");
+      saveStatus(this.deps.db, threadId, "idle");
+      this.notify(threadId);
+      return;
+    }
+    if (action === "resume" && saved.queuePaused && command(this.deps.db, `first_${threadId}`)?.state === "sending") {
+      await this.requireOwnThread(saved);
+      saveBinding(this.deps.db, threadId, { queuePaused: false });
+    }
     await this.client(saved);
     this.enqueue(threadId, randomUUID(), action, {});
     await this.deliver(threadId);
@@ -1497,6 +1520,7 @@ class CloudroomService {
   archive(threadId: string): void {
     const saved = binding(this.deps.db, threadId);
     if (!saved) return;
+    if (!saved.sessionId) void this.cancelStartupQuota(threadId, "Account recovery was cancelled because this thread was archived.");
     const sandbox = sandboxThread(saved.coreUrl);
     if (sandbox) {
       // Archive always wins (ADR 0112): the website stops the sandbox even mid-task, once no other thread runs in it.
@@ -1763,7 +1787,7 @@ class CloudroomService {
     return { ok: true, operationId: payload.operationId, requestSequence: payload.expectedRequestSequence ?? 0 };
   }
 
-  async retryStart(threadId: string): Promise<void> {
+  async retryStart(threadId: string, explicit = true): Promise<void> {
     await this.deliveries.get(threadId)?.catch(() => {});
     this.holdRejectedStart(threadId);
     const saved = binding(this.deps.db, threadId);
@@ -1771,17 +1795,25 @@ class CloudroomService {
     const first = command(this.deps.db, `first_${threadId}`)?.state;
     if (saved && !saved.sessionId && (first === "sending" || first === "accepted")) return;
     if (!saved || !thread || thread.archivedAt || thread.deletedAt || saved.sessionId || first !== "failed") throw new ApiError(409, "cloudroom_retry", "Only a rejected cloud start can be retried here.");
+    if (!explicit && ["cancelled", "restarted"].includes(startupQuota(this.deps.db, threadId)?.phase ?? "")) return;
+    const stopEpoch = this.startupStops.get(threadId) ?? 0;
+    if (startupQuota(this.deps.db, threadId)?.cancelPending) {
+      await this.pollStartupQuota(threadId, this.epoch);
+      if (startupQuota(this.deps.db, threadId)?.cancelPending) throw new ApiError(503, "cloudroom_retry", "Waiting to confirm the earlier account recovery was cancelled. Your prompt is saved.");
+    }
+    const recoveryBefore = startupQuota(this.deps.db, threadId);
     const client = await this.client(saved);
     const capabilities = await this.capabilities(client);
     const harness = thread.providerId;
     if (!isCloudProvider(harness)) throw new ApiError(400, "cloudroom_harness", "Unsupported cloud harness.");
     validateReasoning(harness, coreModel(harness, saved.model, capabilities).model, saved.reasoning, capabilities);
     // A retry can start from the sign-in resume and a click at once; only the first one past the awaits sends.
-    if (command(this.deps.db, `first_${threadId}`)?.state !== "failed") return;
+    if (command(this.deps.db, `first_${threadId}`)?.state !== "failed" || (this.startupStops.get(threadId) ?? 0) !== stopEpoch || JSON.stringify(startupQuota(this.deps.db, threadId)) !== JSON.stringify(recoveryBefore)) return;
     this.deps.db.transaction((tx) => {
       saveCommandState(tx, threadId, `first_${threadId}`, "sending");
-      saveBinding(tx, threadId, { error: null });
+      saveBinding(tx, threadId, { error: null, queuePaused: false });
       saveStatus(tx, threadId, "pending");
+      if (recoveryBefore && ["cancelled", "restarted"].includes(recoveryBefore.phase)) saveStartupQuota(tx, threadId, { ...recoveryBefore, phase: "attempt", intent: randomUUID(), fingerprint: startupFingerprint(tx, threadId), cancelPending: false, nextAt: 0, delay: 0, issue: "" });
       appendStartProgress(tx, threadId, [cloudStep(Boolean(sandboxThread(saved.coreUrl)))], "active", true);
     });
     this.notify(threadId, ["system/thread-provisioning"]);
@@ -1823,7 +1855,86 @@ class CloudroomService {
   private mustNotStart(threadId: string): boolean {
     const thread = getThread(this.deps.db, threadId);
     const initial = command(this.deps.db, `first_${threadId}`);
-    return !thread || Boolean(thread.archivedAt || thread.deletedAt) || (initial !== null && JSON.parse(initial.input).awaiting_core === true);
+    return !thread || Boolean(thread.archivedAt || thread.deletedAt || binding(this.deps.db, threadId)?.queuePaused) || (initial !== null && JSON.parse(initial.input).awaiting_core === true);
+  }
+
+  private async prepareStartupQuota(saved: Binding, model: string): Promise<StartupQuota | null> {
+    const previous = startupQuota(this.deps.db, saved.threadId);
+    if (previous) return previous.phase === "attempt" && startupQuotaMatches(this.deps.db, saved, previous) ? previous : null;
+    const epoch = this.epoch;
+    const account = await this.sandboxes.account();
+    if (!account || this.stopped || epoch !== this.epoch) return null;
+    const value: StartupQuota = {
+      version: 1, phase: "attempt", intent: randomUUID(), cancelEpoch: 0, owner: { userId: account.userId, website: account.website },
+      request: saved.startRequestId, session: `cr_${saved.startRequestId}`, model, reasoning: saved.reasoning,
+      fingerprint: startupFingerprint(this.deps.db, saved.threadId), issue: "", nextAt: 0, delay: 0, cancelPending: false,
+    };
+    const latest = binding(this.deps.db, saved.threadId);
+    if (!latest || !startupQuotaMatches(this.deps.db, { ...latest, accountId: latest.accountId ?? account.userId }, value)) return null;
+    if (!latest.accountId) saveBinding(this.deps.db, saved.threadId, { accountId: account.userId });
+    saveStartupQuota(this.deps.db, saved.threadId, value);
+    return value;
+  }
+
+  private async cancelStartupQuota(threadId: string, issue: string): Promise<void> {
+    const value = startupQuota(this.deps.db, threadId);
+    if (!value) return;
+    saveStartupQuota(this.deps.db, threadId, { ...value, phase: "cancelled", issue, cancelEpoch: value.cancelEpoch + 1, cancelPending: true, nextAt: 0 });
+    if (value.phase !== "attempt" && !binding(this.deps.db, threadId)?.sessionId) this.failStart(threadId, issue);
+    await this.pollStartupQuota(threadId, this.epoch);
+  }
+
+  private async pollStartupQuota(threadId: string, epoch: number): Promise<boolean> {
+    let value = startupQuota(this.deps.db, threadId);
+    if (!value || (value.phase !== "pending" && !value.cancelPending)) return false;
+    const saved = binding(this.deps.db, threadId);
+    if (!saved) return true;
+    if (value.phase === "pending" && !startupQuotaMatches(this.deps.db, saved, value)) {
+      await this.cancelStartupQuota(threadId, "Account recovery was cancelled by a newer thread action. Your original prompt is saved.");
+      return true;
+    }
+    if (Date.now() < value.nextAt) return true;
+    const delay = Math.min(300_000, Math.max(30_000, value.delay * 2));
+    value = { ...value, delay, nextAt: Date.now() + delay };
+    saveStartupQuota(this.deps.db, threadId, value);
+    const stamp = JSON.stringify(value);
+    try {
+      const reply = await this.sandboxes.startupQuota({ thread: threadId, session: value.session, request: value.request, model: value.model, intent: value.intent }, value.owner, value.cancelPending);
+      if (epoch !== this.epoch || JSON.stringify(startupQuota(this.deps.db, threadId)) !== stamp) return true;
+      if (value.cancelPending) {
+        saveStartupQuota(this.deps.db, threadId, { ...value, cancelPending: reply.state !== "cancelled", nextAt: Date.now() + delay });
+        return true;
+      }
+      const latest = binding(this.deps.db, threadId);
+      if (!latest || !startupQuotaMatches(this.deps.db, latest, value)) {
+        await this.cancelStartupQuota(threadId, "Account recovery was cancelled by a newer thread action. Your original prompt is saved.");
+        return true;
+      }
+      saveStartupQuota(this.deps.db, threadId, { ...value, phase: reply.state, issue: reply.issue, nextAt: Date.now() + delay });
+      if (reply.state === "cancelled") this.failStart(threadId, reply.issue);
+      else if (reply.state === "restarted") {
+        this.sandboxes.forget(threadId);
+        saveBinding(this.deps.db, threadId, { error: null });
+      } else {
+        saveBinding(this.deps.db, threadId, { error: reply.issue });
+        this.notify(threadId);
+      }
+      return reply.state !== "restarted";
+    } catch (error) {
+      if (epoch !== this.epoch || JSON.stringify(startupQuota(this.deps.db, threadId)) !== stamp) return true;
+      if (!value.cancelPending && error instanceof CloudroomError && error.status !== null && [400, 401, 403, 404, 409].includes(error.status)) {
+        const issue = "This cloud start could not recover with another account. Your original prompt is saved; retry when the account is ready.";
+        saveStartupQuota(this.deps.db, threadId, { ...value, phase: "cancelled", issue, cancelPending: true });
+        this.failStart(threadId, issue);
+      } else if (!value.cancelPending) {
+        saveStartupQuota(this.deps.db, threadId, { ...value, nextAt: Date.now() + delay });
+        saveBinding(this.deps.db, threadId, { error: "Waiting to confirm cloud account recovery. Your original prompt is saved." });
+        this.notify(threadId);
+      } else {
+        saveStartupQuota(this.deps.db, threadId, { ...value, nextAt: Date.now() + delay });
+      }
+      return true;
+    }
   }
 
   start(): void {
@@ -1907,12 +2018,16 @@ class CloudroomService {
     this.holdRejectedStart(threadId);
     let saved = binding(this.deps.db, threadId);
     if (!saved || this.stopped || await this.otherAccountThread(saved)) return;
+    if (await this.pollStartupQuota(threadId, this.epoch)) return;
+    saved = binding(this.deps.db, threadId);
+    if (!saved || this.stopped) return;
     if (!saved.sessionId && commands(this.deps.db, threadId).some(item => item.command === "teleport")) return;
     if (!saved.sessionId && command(this.deps.db, `first_${threadId}`)?.state === "failed") return;
     if (!saved.sessionId && this.mustNotStart(threadId)) return;
     const epoch = this.epoch;
     let deliveringCommand = false;
     let rejectedCommand = false;
+    let quotaRejected: StartupQuota | null = null;
     // A new thread's project copy waits until its first message is sent or fails (ADR 0160).
     let releaseCopy: (() => void) | undefined;
     try {
@@ -1949,6 +2064,8 @@ class CloudroomService {
         const fork = cloudForkOf(initial?.input);
         const codeFrom = initial ? z.object({ code_from: z.string().optional() }).parse(JSON.parse(initial.input)).code_from : undefined;
         if (fork && !capabilities.fork) throw new ApiError(503, "cloudroom_update", "Update the cloud core to fork Cloud threads. Your message is saved.");
+        const quotaAttempt = harness === "codex" && sandbox === threadId && !fork && !codeFrom ? await this.prepareStartupQuota(saved, model) : null;
+        if (epoch !== this.epoch || this.mustNotStart(threadId)) return;
         const [copy, started] = await Promise.all([
           options.workspace && options.workspace !== ROOT_WORKSPACE ? planProjectCopy(this.deps, client, threadId, options.workspace, { key: sandbox ? `${sandbox}:${options.workspace}` : options.workspace, branch: baseBranch(initial?.input) }) : null,
           fork
@@ -1962,7 +2079,10 @@ class CloudroomService {
               const latest = command(this.deps.db, `first_${threadId}`)!;
               this.deps.db.update(cloudroomCommands).set({ input: JSON.stringify({ ...JSON.parse(latest.input), fork: { ...fork, transfer } }) }).where(eq(cloudroomCommands.id, latest.id)).run();
             })
-            : client.start(saved.startRequestId, CLOUD_HARNESSES[harness], { model, reasoning: saved.reasoning, ...options, ...(provider ? { provider } : {}) }).then((accepted) => {
+            : client.start(saved.startRequestId, CLOUD_HARNESSES[harness], { model, reasoning: saved.reasoning, ...options, ...(provider ? { provider } : {}) }).catch(error => {
+              if (error instanceof CloudroomError && error.code === "codex_usage_limit" && error.status === 409) quotaRejected = quotaAttempt;
+              throw error;
+            }).then((accepted) => {
               const transfer = `child_${threadId}`;
               return { sessionId: accepted.session_id, transfer, code: codeFrom ? threadCode(this.deps, codeFrom, transfer) : null };
             }),
@@ -2008,6 +2128,8 @@ class CloudroomService {
         else if (sandbox) void this.ensureBranch(threadId, true);
       }
       if (epoch !== this.epoch) return;
+      const currentThread = getThread(this.deps.db, threadId);
+      if (!currentThread || ((currentThread.archivedAt || currentThread.deletedAt) && command(this.deps.db, `first_${threadId}`)?.state === "sending")) return;
       const sessionId = saved.sessionId!;
       this.follow(saved, client);
       const harness = getThread(this.deps.db, threadId)?.providerId;
@@ -2035,6 +2157,7 @@ class CloudroomService {
           }
           let accepted;
           if (pending.command === "prompt") {
+            if (pending.id === `first_${threadId}` && binding(this.deps.db, threadId)?.queuePaused) continue;
             const parsed = z.object({
               text: z.string(),
               reasoning: z.string().optional(),
@@ -2072,6 +2195,7 @@ class CloudroomService {
               ...(attachments.length ? { attachments: attachments as never } : {}),
               ...(parsed.service_tier ? { service_tier: parsed.service_tier } : {}),
             };
+            if (epoch !== this.epoch || (pending.id === `first_${threadId}` && this.mustNotStart(threadId))) return;
             accepted = fork
               ? await client.rewind(sessionId, `fork_${threadId}`, fork.before, fork.last_turn_id, { request_id: pending.id, text, ...(parsed.reasoning ? { reasoning: parsed.reasoning } : {}), ...options }, true)
               : await client.prompt(sessionId, pending.id, text, parsed.reasoning, options);
@@ -2138,6 +2262,20 @@ class CloudroomService {
       if (pendingCommands.length > 0) this.notify(threadId);
     } catch (error) {
       if (epoch !== this.epoch) return;
+      if (quotaRejected) {
+        const latest = binding(this.deps.db, threadId);
+        const attempt = startupQuota(this.deps.db, threadId);
+        if (latest && attempt?.phase === "attempt" && startupQuotaMatches(this.deps.db, latest, attempt)) {
+          const issue = "The connected Codex account is out of usage. Checking another connected account; your original prompt is saved.";
+          saveStartupQuota(this.deps.db, threadId, { ...attempt, phase: "pending", issue, nextAt: 0 });
+          saveBinding(this.deps.db, threadId, { error: issue });
+          this.notify(threadId);
+          await this.pollStartupQuota(threadId, epoch);
+          return;
+        }
+        if (attempt?.phase === "cancelled") { this.failStart(threadId, attempt.issue); return; }
+        if (this.mustNotStart(threadId)) return;
+      }
       if (error instanceof SandboxAsleep) {
         this.detach(threadId);
         const status = getThread(this.deps.db, threadId)?.status;
