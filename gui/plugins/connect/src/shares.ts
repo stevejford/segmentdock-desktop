@@ -246,13 +246,13 @@ export class ShareRegistry {
       validated === serverOwnPort(this.options.getLoopbackBaseUrl())
     ) {
       throw new SharePortError(
-        `Cannot share port ${validated}: that is the Cloudroom server's own port — the bare handle URL already serves Cloudroom`,
+        `Cannot share port ${validated}: that is the SegmentDock server's own port — the bare handle URL already serves SegmentDock`,
       );
     }
     const credential = this.options.getCredential();
     if (credential === null) {
       throw new SharePortError(
-        "Cloudroom Connect is not set up yet — sign in to Cloudroom, then try again",
+        "SegmentDock Connect is not set up yet — sign in to SegmentDock, then try again",
       );
     }
     if (host.isServer) this.serverHostId = host.id;
@@ -491,7 +491,7 @@ export class ShareRegistry {
       const code = sharedPortErrorCode(error);
       if (code === "connect_host_unenrolled") {
         throw new SharePortError(
-          `${prefix}: this host has no Cloudroom Connect machine credential. Enroll it via Connect in Settings > Machines.`,
+          `${prefix}: this host has no SegmentDock Connect machine credential. Enroll it via Connect in Settings > Machines.`,
         );
       }
       if (code === "connect_host_offline" || code === "host_unavailable") {

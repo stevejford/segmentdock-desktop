@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Use Cloudroom from your phone.",
+  "description": "Use SegmentDock from your phone.",
   "engines": {
     "bb": ">=0.0",
     "bbPluginSdk": ">=0.4.10"
   },
   "bb": {
-    "name": "Cloudroom Connect",
-    "description": "Use Cloudroom from your phone.",
+    "name": "SegmentDock Connect",
+    "description": "Use SegmentDock from your phone.",
     "branding": {
       "icon": "Smartphone"
     },

@@ -65,11 +65,11 @@ function validateFlags(
 
 function helpText(): string {
   return [
-    "Cloudroom Connect opens this Cloudroom from your phone at https://<id>.cloudroom.run.",
-    "It sets itself up once you are signed in to Cloudroom. Share HTTP ports from any enrolled host.",
+    "SegmentDock Connect opens this SegmentDock from your phone at https://<id>.www.segmentdock.com.",
+    "It sets itself up once you are signed in to SegmentDock. Share HTTP ports from any enrolled host.",
     "",
     "  room-cli connect status              Show remote-access status",
-    "  room-cli connect phone-code          Get a one-time code for cloudroom.dev/mobile",
+    "  room-cli connect phone-code          Get a one-time code for www.segmentdock.com/pair",
     "  room-cli connect sign-out-phones     Sign out every phone and browser",
     "  room-cli connect expose <port> [--host <name-or-id>]    Share a port from the thread's host",
     "  room-cli connect unexpose <port> [--host <name-or-id>]  Stop sharing a port on that host",
@@ -78,7 +78,7 @@ function helpText(): string {
     "  room-cli connect servers             List servers on the old getbb.app account",
     "  room-cli connect machine-code        Legacy native-device enrollment (not used by the PWA)",
     "",
-    "On your phone, open cloudroom.dev/mobile and enter the code, then add it to your home screen.",
+    "On your phone, open www.segmentdock.com/pair and enter the code, then add it to your home screen.",
   ].join("\n");
 }
 
@@ -87,7 +87,7 @@ function formatStatus(status: ConnectStatus): string {
     ? [
         status.signedIn
           ? `Setting up${status.lastError ? ` (${status.lastError})` : ""}`
-          : "Sign in to Cloudroom to use it on your phone.",
+          : "Sign in to SegmentDock to use it on your phone.",
       ]
     : [`${status.url}  ${status.state}`];
   if (status.paired && status.lastError !== null && status.state !== "connected") {
@@ -112,7 +112,7 @@ function asJson(value: unknown): string {
 }
 
 function notPairedError(): string {
-  return "Cloudroom Connect is not set up yet — sign in to Cloudroom, then try again";
+  return "SegmentDock Connect is not set up yet — sign in to SegmentDock, then try again";
 }
 
 function machineCodeErrorText(
@@ -130,7 +130,7 @@ function machineCodeErrorText(
 }
 
 function mobilePairingDisabledError(): string {
-  return "Legacy native-device pairing is off. The Cloudroom PWA uses your browser login, not a pairing code. For an existing native BB client, enable pairing with `room-cli settings experiment mobileApp true`.";
+  return "Legacy native-device pairing is off. The SegmentDock PWA uses your browser login, not a pairing code. For an existing native BB client, enable pairing with `room-cli settings experiment mobileApp true`.";
 }
 
 function formatMachineCode(payload: MobilePairingPayload): string {
@@ -144,7 +144,7 @@ function formatMachineCode(payload: MobilePairingPayload): string {
     `Apex:       ${payload.apex}`,
     `Expires:    ${new Date(payload.expiresAt).toISOString()} (in about ${minutes} min)`,
     "",
-    "Enter this code in your existing native BB client, not the Cloudroom PWA. The device",
+    "Enter this code in your existing native BB client, not the SegmentDock PWA. The device",
     "enrolls as a connect machine on this account — it appears in the getbb.app",
     "dashboard's machine list, where you can revoke it. The code works once.",
   ].join("\n");
@@ -164,7 +164,7 @@ export function registerConnectCli(args: {
   bb.cli.register({
     name: "connect",
     summary:
-      "Open this Cloudroom from your phone at cloudroom.run and share ports",
+      "Open this SegmentDock from your phone through SegmentDock Connect and share ports",
     commands: [
       {
         name: "status",
@@ -173,7 +173,7 @@ export function registerConnectCli(args: {
       },
       {
         name: "phone-code",
-        summary: "Get a one-time code for cloudroom.dev/mobile",
+        summary: "Get a one-time code for www.segmentdock.com/pair",
         usage: "room-cli connect phone-code [--json]",
       },
       {
@@ -210,7 +210,7 @@ export function registerConnectCli(args: {
       {
         name: "machine-code",
         summary:
-          "Legacy native-device enrollment; not used by the Cloudroom PWA",
+          "Legacy native-device enrollment; not used by the SegmentDock PWA",
         usage: "room-cli connect machine-code [--json]",
       },
     ],
@@ -236,7 +236,7 @@ export function registerConnectCli(args: {
             exitCode: 0,
             stdout: parsed.flags.has("json")
               ? asJson(code)
-              : `Code: ${code.code}\nOn your phone, open cloudroom.dev/mobile and enter it, or open ${code.url}\nIt works once, for 10 minutes.\n`,
+              : `Code: ${code.code}\nOn your phone, open www.segmentdock.com/pair and enter it, or open ${code.url}\nIt works once, for 10 minutes.\n`,
           };
         }
         if (first === "sign-out-phones") {

@@ -37,7 +37,7 @@ export class PhoneRelay {
       })
       .catch((error: unknown) => {
         this.error = error instanceof Error ? error.message : String(error);
-        this.bb.log.warn(`Cloudroom Connect registration failed: ${this.error}`);
+        this.bb.log.warn(`SegmentDock Connect registration failed: ${this.error}`);
       })
       .finally(() => {
         this.checking = null;
@@ -79,8 +79,8 @@ export class PhoneRelay {
     if (credential === null) {
       throw new Error(
         this.signedIn
-          ? "Cloudroom Connect is still setting up. Try again in a moment."
-          : "Sign in to Cloudroom to use it on your phone.",
+          ? "SegmentDock Connect is still setting up. Try again in a moment."
+          : "Sign in to SegmentDock to use it on your phone.",
       );
     }
     const response = await fetch(
@@ -93,10 +93,10 @@ export class PhoneRelay {
     );
     if (response.status === 401) {
       void this.check(true);
-      throw new Error("Cloudroom Connect is setting up this Mac again. Try again in a moment.");
+      throw new Error("SegmentDock Connect is setting up this computer again. Try again in a moment.");
     }
     if (!response.ok) {
-      throw new Error(`Cloudroom Connect returned HTTP ${response.status}.`);
+      throw new Error(`SegmentDock Connect returned HTTP ${response.status}.`);
     }
     return (await response.json()) as T;
   }

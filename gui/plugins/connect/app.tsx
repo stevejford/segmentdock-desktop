@@ -556,7 +556,7 @@ function PhoneCodeCard() {
       {code !== null ? (
         <QrCodeImage
           value={code.url}
-          alt="QR code to open Cloudroom on your phone"
+          alt="QR code to open SegmentDock on your phone"
           className="size-48 shrink-0 p-2"
         />
       ) : (
@@ -566,7 +566,7 @@ function PhoneCodeCard() {
         <h3 className="text-base font-semibold text-foreground">Scan with your phone</h3>
         <p className="text-sm text-muted-foreground">
           Or open{" "}
-          <span className="font-medium text-foreground">cloudroom.dev/mobile</span>{" "}
+          <UrlLink href="https://www.segmentdock.com/pair" className="font-medium text-foreground underline">www.segmentdock.com/pair</UrlLink>{" "}
           and enter:
         </p>
         <p className="pt-3 font-mono text-4xl font-semibold tracking-widest text-foreground">
@@ -586,6 +586,10 @@ function PhoneCodeCard() {
             New code
           </Button>
         </div>
+        <p className="pt-2 text-sm text-muted-foreground">
+          Once connected, choose Install app in your phone browser for the SegmentDock icon and app window.{" "}
+          <UrlLink href="https://segmentdock.com/mobile" className="underline">Mobile install guide</UrlLink>
+        </p>
         {error !== null ? (
           <p className="text-xs text-destructive-text">{error}</p>
         ) : null}
@@ -598,14 +602,14 @@ function PhoneTab({ status }: { status: ConnectStatus }) {
   if (!status.signedIn) {
     return (
       <p className="text-sm text-muted-foreground">
-        Sign in to Cloudroom to use it on your phone.
+        Sign in to SegmentDock to use it on your phone.
       </p>
     );
   }
   if (!status.paired) {
     return (
       <p className="text-sm text-muted-foreground">
-        Your phone code appears here once Cloudroom Connect is ready.
+        Your phone code appears here once SegmentDock Connect is ready.
       </p>
     );
   }
@@ -616,7 +620,7 @@ function PhoneTab({ status }: { status: ConnectStatus }) {
       <p className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
         Tip: add it to your Home Screen. On iPhone, tap Share, then Add to Home
         Screen. On Android, open the browser menu and tap Install app.
-        {connected ? "" : " Your phone reaches this Mac while Cloudroom is open and the Mac is awake."}
+        {connected ? "" : " Your phone reaches this computer while SegmentDock is open and the computer is awake."}
       </p>
       {status.url !== null ? (
         <div className="flex items-center gap-4 rounded-lg border border-border px-4 py-3">
@@ -685,7 +689,7 @@ function RemoteInstructionsRow() {
       title="Tell agents about remote access"
       detail={
         error ??
-        "When you use Cloudroom remotely, agents share dev servers through Cloudroom Connect. Applies to new agent sessions."
+        "When you use SegmentDock remotely, agents share dev servers through SegmentDock Connect. Applies to new agent sessions."
       }
     >
       <Switch
@@ -745,7 +749,7 @@ function LegacyNote({ url }: { url: string }) {
   return (
     <SettingRow
       title="Old link"
-      detail={`${hostOf(url)} still works until ${LEGACY_UNTIL}. Use cloudroom.dev/mobile instead.`}
+      detail={`${hostOf(url)} still works until ${LEGACY_UNTIL}. Use www.segmentdock.com/pair instead.`}
     >
       <Button
         type="button"
@@ -895,7 +899,7 @@ function ConnectSettingsSection() {
       <div className="flex items-center gap-4">
         <div
           role="tablist"
-          aria-label="Cloudroom Connect"
+          aria-label="SegmentDock Connect"
           className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-recessed p-1"
         >
           <TabButton active={tab === "phone"} icon="Smartphone" label="Phone" onSelect={() => setTab("phone")} />
@@ -920,7 +924,7 @@ function ConnectSettingsSection() {
           />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Shared servers work once Cloudroom Connect is ready.
+            Shared servers work once SegmentDock Connect is ready.
           </p>
         )
       ) : null}
@@ -937,7 +941,7 @@ export default definePluginApp((app) => {
   app.experimental_sidebarFooter.register({
     kind: "action",
     id: "remote-access",
-    label: "Cloudroom Connect",
+    label: "SegmentDock Connect",
     icon: "Smartphone",
     onActivate({ openPluginDetails }) {
       openPluginDetails();

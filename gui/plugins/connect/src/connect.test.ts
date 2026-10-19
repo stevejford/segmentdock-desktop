@@ -1694,7 +1694,7 @@ describe("connect plugin", () => {
     await done;
   });
 
-  it("registers this Mac with Cloudroom Connect once the user is signed in", async () => {
+  it("registers this Mac with SegmentDock Connect once the user is signed in", async () => {
     const connectRegister = vi.fn(async () => ({
       handle: "k3x9m2p7qa",
       credential: "a".repeat(64),
@@ -1777,7 +1777,7 @@ describe("connect plugin", () => {
       expect(status).toMatchObject({ signedIn: false, paired: false });
     });
     expect(await bb.storage.kv.get("relay-credential")).toBeUndefined();
-    await expect(harness.callRpc("phoneCode")).rejects.toThrow(/Sign in to Cloudroom/);
+    await expect(harness.callRpc("phoneCode")).rejects.toThrow(/Sign in to SegmentDock/);
     second.controller.abort();
     await second.done;
   });
@@ -2489,7 +2489,7 @@ describe("connect CLI", () => {
     const { harness } = await loadCli();
     const result = await harness.runCli([]);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("cloudroom.dev/mobile");
+    expect(result.stdout).toContain("www.segmentdock.com/pair");
     expect(result.stdout).toContain("room-cli connect phone-code");
     expect(result.stdout).toContain("room-cli connect status");
     expect(result.stdout).toContain("room-cli connect expose");
@@ -2523,7 +2523,7 @@ describe("connect CLI", () => {
     const { harness } = await loadCli();
     const before = await harness.runCli(["status"]);
     expect(before.exitCode).toBe(0);
-    expect(before.stdout).toContain("Sign in to Cloudroom to use it on your phone.");
+    expect(before.stdout).toContain("Sign in to SegmentDock to use it on your phone.");
 
     const off = await harness.runCli(["off"]);
     expect(off.exitCode).toBe(0);
@@ -2560,7 +2560,7 @@ describe("connect CLI", () => {
     const { harness } = await loadCli();
     const result = await harness.runCli(["expose", "8000"]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("Cloudroom Connect is not set up yet");
+    expect(result.stderr).toContain("SegmentDock Connect is not set up yet");
   });
 
   it("servers when unpaired errors clearly", async () => {
@@ -2684,7 +2684,7 @@ describe("connect CLI", () => {
     expect(text.stdout).toContain("Server:     https://sawyer.getbb.app");
     expect(text.stdout).toContain("Apex:       https://getbb.app");
     expect(text.stdout).toContain("in about 10 min");
-    expect(text.stdout).toContain("native BB client, not the Cloudroom PWA");
+    expect(text.stdout).toContain("native BB client, not the SegmentDock PWA");
 
     const json = await harness.runCli(["machine-code", "--json"]);
     expect(json.exitCode).toBe(0);

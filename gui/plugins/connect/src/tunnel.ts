@@ -204,7 +204,7 @@ export class ConnectTunnel {
     if (credential === null) {
       throw new ConnectListError(
         "not_paired",
-        "this Cloudroom server is not connected to getbb.app — run `room-cli connect` for how to pair",
+        "this SegmentDock server is not connected to getbb.app — run `room-cli connect` for how to pair",
       );
     }
     return listAccountServers(credential);
@@ -214,7 +214,7 @@ export class ConnectTunnel {
     if (this.credential === null) {
       throw new ConnectListError(
         "not_paired",
-        "this Cloudroom server is not connected",
+        "this SegmentDock server is not connected",
       );
     }
     return fetchDesktopSession(this.credential);
@@ -354,8 +354,8 @@ export class ConnectTunnel {
 
   private credentialRejected(statusCode: number): void {
     this.lastError = this.options.onCredentialRejected
-      ? `Cloudroom Connect rejected this Mac's credential (HTTP ${statusCode}); registering again`
-      : `the gate rejected this Cloudroom server's credential (HTTP ${statusCode}) — ` +
+      ? `SegmentDock Connect rejected this computer's credential (HTTP ${statusCode}); registering again`
+      : `the gate rejected this SegmentDock server's credential (HTTP ${statusCode}) — ` +
         "pairing was revoked; get a new code from the getbb.app dashboard and re-pair";
     this.options.log.warn(this.lastError);
     this.credential = null;

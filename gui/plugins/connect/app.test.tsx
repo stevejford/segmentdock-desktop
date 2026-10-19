@@ -70,7 +70,7 @@ describe("connect settings section", () => {
       {},
       { rpc: { status: () => status({ signedIn: false }), phoneCode } },
     );
-    await slot.findByText(/Sign in to Cloudroom to use it on your phone/);
+    await slot.findByText(/Sign in to SegmentDock to use it on your phone/);
     expect(slot.queryByText("K7QM-4XPA")).toBeNull();
     expect(slot.rpcCalls.some((call) => call.method === "phoneCode")).toBe(false);
   });
@@ -81,7 +81,7 @@ describe("connect settings section", () => {
       {},
       {
         rpc: {
-          status: () => status({ lastError: "Cloudroom Connect could not be reached" }),
+          status: () => status({ lastError: "SegmentDock Connect could not be reached" }),
           phoneCode,
         },
       },
@@ -99,8 +99,8 @@ describe("connect settings section", () => {
     await slot.findByText("Ready");
     await slot.findByText(/2 viewing remotely/);
     await slot.findByText("K7QM-4XPA");
-    await slot.findByText("cloudroom.dev/mobile");
-    await slot.findByAltText("QR code to open Cloudroom on your phone");
+    await slot.findByText("www.segmentdock.com/pair");
+    await slot.findByAltText("QR code to open SegmentDock on your phone");
     slot.getByText("https://workstation.cloudroom.run");
     fireEvent.click(slot.getByRole("button", { name: "New code" }));
     await waitFor(() =>

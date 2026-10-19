@@ -48,7 +48,7 @@ export class ShareHostResolver {
     );
     if (config.primaryHostId !== null) return config.primaryHostId;
     throw new Error(
-      "this Cloudroom server has no primary host yet — connect a machine before sharing ports",
+      "this SegmentDock server has no primary host yet — connect a machine before sharing ports",
     );
   }
 
