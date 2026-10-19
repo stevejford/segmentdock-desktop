@@ -260,6 +260,13 @@ impl History {
             .map(drop)
     }
 
+    /// Absence needs an empty terminal page, not a summary which may stop on an
+    /// empty intermediate page. Any record fences a first-start recovery.
+    pub async fn absent(&self, id: &str) -> Result<bool, ApiError> {
+        let (records, more) = self.page(id, 0, 1).await?;
+        Ok(records.is_empty() && !more)
+    }
+
     pub async fn summary(
         &self,
         id: &str,

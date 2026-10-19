@@ -93,6 +93,7 @@ impl Local {
             database_available: false,
             draining: false,
             quota_preparing: None,
+            startup_quota: None,
             snapshot_at: 0,
         };
         if let Some(snapshot) = snapshot.filter(|s| s.sequence <= local.journal.last()) {

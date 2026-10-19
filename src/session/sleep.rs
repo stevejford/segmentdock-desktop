@@ -101,6 +101,7 @@ impl Manager {
         if !hold {
             local.draining = false;
             local.quota_preparing = None;
+            local.startup_quota = None;
             return json!({"drained": false});
         }
         // Closed sessions keep their close request forever, but nothing of theirs is running.

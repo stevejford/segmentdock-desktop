@@ -11,6 +11,8 @@ pub(crate) mod history;
 mod prompt;
 mod quota;
 pub use quota::QuotaProof;
+mod startup_quota;
+pub use startup_quota::{StartupQuotaInput, StartupQuotaProof};
 pub mod provider;
 pub mod report;
 mod sleep;
@@ -276,6 +278,7 @@ struct Local {
     // Set by a drain before the sandbox stops; refuses new work until released.
     draining: bool,
     quota_preparing: Option<QuotaProof>,
+    startup_quota: Option<startup_quota::StartupQuota>,
     // The journal position of the latest replay snapshot (or failed attempt).
     snapshot_at: u64,
 }
@@ -472,6 +475,15 @@ impl Manager {
 
     pub(crate) fn recording_available(&self) -> bool {
         self.local.lock().unwrap().journal.writable()
+    }
+
+    /// Keep process admission atomic with quota preparation's workload census.
+    pub(crate) fn admit_work<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let local = self.local.lock().unwrap();
+        if self.is_stopping() || local.draining || self.storage.blocks() {
+            return Err(io::Error::other("service is not accepting new work"));
+        }
+        work()
     }
 
     pub async fn ready(&self) -> bool {

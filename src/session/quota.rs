@@ -55,7 +55,7 @@ impl Manager {
         json!({"version":1,"revision":crate::COMMIT})
     }
 
-    fn quota_restart_safe(&self, local: &Local) -> bool {
+    pub(super) fn quota_restart_safe(&self, local: &Local) -> bool {
         if self.is_stopping()
             || self.storage.blocks()
             || !local.journal.writable()
@@ -116,6 +116,16 @@ impl Manager {
         {
             return Err(Error::Conflict("quota recovery must wait for other work"));
         }
+        let processes = self.quota_processes(&local)?;
+        // Ordinary stop/close/cancel commands remain permitted. Their durable
+        // user epoch invalidates continuation after the checkpoint is restored.
+        local.draining = true;
+        local.quota_preparing = Some(proof.clone());
+        local.save_snapshot();
+        Ok(json!({"prepared":true,"proof":proof,"processes":processes}))
+    }
+
+    pub(super) fn quota_processes(&self, local: &Local) -> Result<Vec<Value>> {
         // Linux-only root-controller proof: every UID process must still be one
         // of Core or the idle contained harnesses. Untracked VM commands, preview
         // servers and escaped children are rejected by the root controller.
@@ -131,8 +141,7 @@ impl Manager {
         }
         pids.sort_unstable();
         pids.dedup();
-        let processes: Vec<Value> = pids
-            .into_iter()
+        pids.into_iter()
             .map(|pid| {
                 let raw = std::fs::read_to_string(format!("/proc/{pid}/stat"))
                     .map_err(|_| Error::Conflict("workload identity unavailable"))?;
@@ -143,13 +152,7 @@ impl Manager {
                     .ok_or(Error::Conflict("workload identity unavailable"))?;
                 Ok(json!({"pid":pid,"start":start}))
             })
-            .collect::<Result<_>>()?;
-        // Ordinary stop/close/cancel commands remain permitted. Their durable
-        // user epoch invalidates continuation after the checkpoint is restored.
-        local.draining = true;
-        local.quota_preparing = Some(proof.clone());
-        local.save_snapshot();
-        Ok(json!({"prepared":true,"proof":proof,"processes":processes}))
+            .collect::<Result<_>>()
     }
 
     pub fn cancel_codex_quota(&self, proof: &QuotaProof) -> Value {

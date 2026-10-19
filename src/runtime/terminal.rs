@@ -544,14 +544,16 @@ async fn attach(
             }
             .filter(|path| path.is_dir())
             .unwrap_or_else(|| manager.config.repository.clone());
-            match manager.terminals.open(
-                &manager.config,
-                &id,
-                cwd,
-                input.cols,
-                input.rows,
-                input.command.as_deref(),
-            ) {
+            match manager.admit_work(|| {
+                manager.terminals.open(
+                    &manager.config,
+                    &id,
+                    cwd,
+                    input.cols,
+                    input.rows,
+                    input.command.as_deref(),
+                )
+            }) {
                 Ok(terminal) => terminal,
                 Err(error) => {
                     return refuse(

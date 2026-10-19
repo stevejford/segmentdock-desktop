@@ -44,6 +44,18 @@ pub fn router(manager: Arc<Manager>, token: String) -> Router {
         .route("/v1/accounts/pi/setup", post(pi_setup))
         .route("/v1/accounts/pi/key", post(pi_key))
         .route("/v1/accounts/codex", get(codex_auth))
+        .route(
+            "/v1/accounts/codex/startup-quota",
+            post(codex_startup_quota),
+        )
+        .route(
+            "/v1/accounts/codex/startup-quota/prepare",
+            post(codex_startup_quota_prepare),
+        )
+        .route(
+            "/v1/accounts/codex/startup-quota/cancel",
+            post(codex_startup_quota_cancel),
+        )
         .route("/v1/accounts/codex/quota", get(codex_quota))
         .route("/v1/accounts/codex/quota/cancel", post(codex_quota_cancel))
         .route(
@@ -333,6 +345,24 @@ async fn codex_import(
 async fn codex_quota(State(manager): State<Arc<Manager>>) -> Json<Value> {
     Json(manager.codex_quota())
 }
+async fn codex_startup_quota(
+    State(manager): State<Arc<Manager>>,
+    Json(input): Json<session::StartupQuotaInput>,
+) -> Result<Json<Value>> {
+    Ok(Json(manager.codex_startup_quota(input).await?))
+}
+async fn codex_startup_quota_prepare(
+    State(manager): State<Arc<Manager>>,
+    Json(proof): Json<session::StartupQuotaProof>,
+) -> Result<Json<Value>> {
+    Ok(Json(manager.prepare_codex_startup_quota(&proof).await?))
+}
+async fn codex_startup_quota_cancel(
+    State(manager): State<Arc<Manager>>,
+    Json(proof): Json<session::StartupQuotaProof>,
+) -> Result<Json<Value>> {
+    Ok(Json(manager.cancel_codex_startup_quota(&proof)?))
+}
 async fn codex_quota_prepare(
     State(manager): State<Arc<Manager>>,
     Json(proof): Json<session::QuotaProof>,
@@ -599,6 +629,12 @@ impl IntoResponse for session::Error {
             "connect Claude Code before starting cloud work" => "claude_auth_required",
             "Claude account could not be verified" => "claude_auth_unavailable",
             "Codex usage limit reached" => "codex_usage_limit",
+            "invalid startup quota proof"
+            | "startup quota proof changed"
+            | "startup quota session already exists"
+            | "startup quota history unavailable"
+            | "startup quota check timed out"
+            | "startup quota limit is not confirmed" => "startup_quota_unavailable",
             "Codex account could not be verified" => "codex_auth_unavailable",
             "connect Cursor before starting cloud work" => "cursor_auth_required",
             "Cursor account could not be verified" => "cursor_auth_unavailable",
@@ -824,7 +860,7 @@ async fn detach(
 
 async fn health(State(manager): State<Arc<Manager>>) -> Json<Value> {
     Json(
-        json!({"status":"ready","saving":manager.saving(),"storage":manager.storage.snapshot(),"quotaRecovery":session::Manager::quota_recovery_capability()}),
+        json!({"status":"ready","saving":manager.saving(),"storage":manager.storage.snapshot(),"quotaRecovery":session::Manager::quota_recovery_capability(),"startupQuotaRecovery":session::Manager::startup_quota_capability()}),
     )
 }
 async fn start(

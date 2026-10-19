@@ -52,6 +52,9 @@ impl Manager {
             return Vec::new();
         }
         let mut local = self.local.lock().unwrap();
+        if local.draining {
+            return Vec::new();
+        }
         let ids: Vec<_> = local
             .sessions
             .values()
@@ -103,7 +106,11 @@ impl Manager {
         if self.storage.blocks() {
             return Err(Error::Conflict("storage unsafe; new execution is blocked"));
         }
-        if self.local.lock().unwrap().sessions.values().any(|s| {
+        let local = self.local.lock().unwrap();
+        if local.draining {
+            return Err(Error::Conflict("service is draining"));
+        }
+        if local.sessions.values().any(|s| {
             s.harness == runtime::Kind::Codex
                 && (s.current_request.is_some()
                     || (!s.queue_paused && !s.queue.is_empty())
