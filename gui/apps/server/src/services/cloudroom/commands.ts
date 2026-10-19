@@ -16,7 +16,7 @@ import { buildThreadStatusChangeMetadata } from "../threads/thread-runtime-displ
 import { cloudroomSystemPrompt, prepareCloudInstructionInput, resolveCustomInstructions } from "../threads/custom-instructions.js";
 import { binding, bindings, command, commands, coreInUse, queuedPrompts, saveBinding, saveCommandState, saveStatus, effectivePrompt, projectCopyProgress, stampBindings, teleportBlocked, unstartedTurn, type Binding, type Command } from "./store.js";
 import { copyProject, githubRepository, localProjectNote, planProjectCopy, writeFilesState, type ProjectCopyJob } from "./project-copy.js";
-import { CHILD_HINT, cloudForkOf, cloudForkPoint, FORK_HARNESSES, FORK_HINT, landForkCode, prepareForkWorkspace, startCloudFork, threadCode } from "./fork.js";
+import { CHILD_HINT, cloudForkOf, cloudForkPoint, FORK_HARNESSES, FORK_HINT, landForkCode, startCloudFork, threadCode } from "./fork.js";
 import { copyForkSourceHistory } from "../threads/thread-fork-history.js";
 import { appendClientTurnEvent } from "../threads/thread-events.js";
 import { getLeadingAgentOnlyInput, resolveDeferredFirstTurnContext } from "../threads/deferred-first-turn-context.js";
@@ -85,6 +85,7 @@ const capabilitiesSchema = z.object({
   structured_prompt: z.boolean().default(false),
   queue_edit: z.boolean().default(false),
   child_threads: z.boolean().default(false),
+  relay: z.boolean().default(false),
   queue_cancel: z.boolean().default(false),
   queue_reorder: z.boolean().default(false),
   steer: z.boolean().default(false),
@@ -1330,7 +1331,7 @@ class CloudroomService {
       const before = await this.quietSession(client, saved);
       const start = Object.values(before.receipts).find((receipt) => receipt.command === "start");
       if (!start?.workspace) throw new ApiError(409, "cloudroom_switch", "This thread's cloud folder is unknown, so it can't switch agents.");
-      const startInput = z.object({ parent_session: z.string().nullish(), command_guard_enabled: z.boolean().nullish(), strip_ai_co_authors: z.boolean().nullish(), system_prompt: z.string().nullish() }).passthrough().parse(start.input);
+      const startInput = z.object({ parent_session: z.string().nullish(), parent_thread: z.string().nullish(), command_guard_enabled: z.boolean().nullish(), strip_ai_co_authors: z.boolean().nullish(), system_prompt: z.string().nullish() }).passthrough().parse(start.input);
       if (startInput.parent_session) throw new ApiError(409, "cloudroom_switch", "Agents started by another agent keep their agent.");
       const workspace = start.workspace.id !== "legacy" ? start.workspace.id : start.workspace.path === capabilities.repository ? undefined : ROOT_WORKSPACE;
       if (target.providerId === "codex" && capabilities.codex_auth_import && !sandboxThread(saved.coreUrl)) await importCodexLogin(this.deps);
@@ -1342,6 +1343,7 @@ class CloudroomService {
         ...(capabilities.command_guard && typeof startInput.command_guard_enabled === "boolean" ? { command_guard_enabled: startInput.command_guard_enabled } : {}),
         ...(capabilities.strip_ai_co_authors && typeof startInput.strip_ai_co_authors === "boolean" ? { strip_ai_co_authors: startInput.strip_ai_co_authors } : {}),
         ...(capabilities.system_prompt && startInput.system_prompt ? { system_prompt: startInput.system_prompt } : {}),
+        ...(startInput.parent_thread ? { parent_thread: startInput.parent_thread } : {}),
       });
       const after = await client.session(oldSession).catch(() => null);
       if (after?.last_sequence !== before.last_sequence || !["idle", "error"].includes(getThread(this.deps.db, thread.id)?.status ?? "")) {
@@ -2052,6 +2054,11 @@ class CloudroomService {
         if (harness === "pi") await this.copyPiSetup(client, Boolean(sandbox));
         const fork = cloudForkOf(initial?.input);
         const codeFrom = initial ? z.object({ code_from: z.string().optional() }).parse(JSON.parse(initial.input)).code_from : undefined;
+        const relayed = Boolean(codeFrom && capabilities.relay && binding(this.deps.db, codeFrom)?.coreUrl === SANDBOX_PREFIX + codeFrom);
+        if (relayed && initial && !JSON.parse(initial.input).parent_thread) {
+          this.deps.db.update(cloudroomCommands).set({ input: JSON.stringify({ ...JSON.parse(initial.input), parent_thread: codeFrom }) }).where(eq(cloudroomCommands.id, initial.id)).run();
+        }
+        const parentThread = relayed ? { parent_thread: codeFrom } : {};
         if (fork && !capabilities.fork) throw new ApiError(503, "cloudroom_update", "Update the cloud core to fork Cloud threads. Your message is saved.");
         const quotaAttempt = harness === "codex" && sandbox === threadId && !fork && !codeFrom ? await this.prepareStartupQuota(saved, model) : null;
         if (epoch !== this.epoch || this.mustNotStart(threadId)) return;
@@ -2068,7 +2075,7 @@ class CloudroomService {
               const latest = command(this.deps.db, `first_${threadId}`)!;
               this.deps.db.update(cloudroomCommands).set({ input: JSON.stringify({ ...JSON.parse(latest.input), fork: { ...fork, transfer } }) }).where(eq(cloudroomCommands.id, latest.id)).run();
             })
-            : client.start(saved.startRequestId, CLOUD_HARNESSES[harness], { model, reasoning: saved.reasoning, ...options, ...(provider ? { provider } : {}) }).catch(error => {
+            : client.start(saved.startRequestId, CLOUD_HARNESSES[harness], { model, reasoning: saved.reasoning, ...options, ...parentThread, ...(provider ? { provider } : {}) }).catch(error => {
               if (error instanceof CloudroomError && error.code === "codex_usage_limit" && error.status === 409) quotaRejected = quotaAttempt;
               throw error;
             }).then((accepted) => {
@@ -2078,14 +2085,14 @@ class CloudroomService {
         ]);
         saveBinding(this.deps.db, threadId, { sessionId: started.sessionId, error: null });
         saved = binding(this.deps.db, threadId)!;
-        if (started.code && copy?.copyAll) await prepareForkWorkspace(client, (await client.sessionWorkspace(started.sessionId)).path);
         const copying = copy?.clone && copy.repository ? `Cloning ${copy.repository.replace("https://github.com/", "")}` : copy?.copyAll ? "Copying project from your Mac" : null;
         const files: StartStep[] = copying ? [{ key: "files", text: copying, status: "started" }] : [];
         const forkCode: StartStep[] = started.code ? [{ key: "fork", text: "Copying the source thread's code", status: "started" }] : [];
         this.progress(threadId, [{ key: "agent", status: "completed" }, ...files, ...forkCode], "completed");
         const firstSent = new Promise<void>(resolve => { releaseCopy = resolve; });
         // `room-cli files wait` holds the agent until the files, and a fork's code, have landed (ADR 0209).
-        const workspace = options.workspace && options.workspace !== ROOT_WORKSPACE && (files.length || started.code) ? options.workspace : null;
+        const workspace = options.workspace && options.workspace !== ROOT_WORKSPACE && (files.length || started.code) ? options.workspace
+          : started.code ? await client.sessionWorkspace(started.sessionId).then(({ path }) => path, () => null) : null;
         // Code from another thread replaces the folder's files, so the agent must wait for it from its first command.
         const marked = workspace ? started.code ? this.filesState(client, threadId, workspace, "copying") : firstSent.then(() => this.filesState(client, threadId, workspace, "copying")) : null;
         if (started.code) await marked;
@@ -2101,18 +2108,13 @@ class CloudroomService {
             return;
           }
           // A fork's branch then moves to its source's code, so the agent sees what the source saw.
-          void this.ensureBranch(threadId, true).then(() => landForkCode(client, started)).then((failure) => {
+          void this.ensureBranch(threadId, true).then(() => landForkCode(client, started)).then(async (failure) => {
+            if (!failure) await this.ensureBranch(threadId, false);
             this.progress(threadId, [{ key: "fork", status: failure ? "failed" : "completed" }]);
             finish(failure ?? missing);
           });
         };
-        if (copy) {
-          if (started.code) void started.code.then(snapshot => {
-            if (snapshot && !(snapshot instanceof Error) && !Buffer.isBuffer(snapshot)) landed();
-            else this.copy(client, copy, landed, firstSent);
-          }, () => landed("The source thread's code could not be copied."));
-          else this.copy(client, copy, landed, firstSent);
-        }
+        if (copy) this.copy(client, copy, landed, firstSent);
         else if (started.code) landed();
         else if (sandbox) void this.ensureBranch(threadId, true);
       }
@@ -2334,10 +2336,12 @@ class CloudroomService {
     const child = getThread(this.deps.db, threadId);
     const parent = this.reportedParent(child);
     if (!child || !parent || !isCloudThread(parent)) return;
+    const first = command(this.deps.db, `first_${child.id}`);
+    if (status !== "not_started" && first && JSON.parse(first.input).parent_thread) return;
     const name = child.title ? `"${child.title}" (${child.id})` : child.id;
     const reply = getLastThreadOutput(this.deps.db, child.id)?.trim();
     const text = status === "completed"
-      ? `[Cloudroom] Child thread ${name} completed:\n\n${reply ? reply.length > 4000 ? `${reply.slice(0, 4000)}\n\n[... reply truncated ...]` : reply : "No final output was recorded."}`
+      ? `[Cloudroom] Child thread ${name} completed:\n\n${reply ? reply.length > 4000 ? `${reply.slice(0, 4000)}\n\n[... reply truncated. Read all of it with \`room-cli thread output ${child.id}\` ...]` : reply : "No final output was recorded."}`
       : status === "interrupted"
         ? `[Cloudroom] Child thread ${name} was interrupted. If the user stopped it, do not restart or replace its work unless they ask.`
         : `[Cloudroom] Child thread ${name} failed or its outcome is uncertain.${cause ? ` Cause: ${cause.trim().replace(/\.$/, "")}.` : ""} ${status === "not_started" ? "It did not start." : "Its turn did not finish; resend the task if it still matters."}`;
@@ -2374,7 +2378,7 @@ class CloudroomService {
       }
       return;
     }
-    const input = z.object({ id: z.string().min(1).max(80), prompt: z.string().min(1), provider: z.string().optional(), model: z.string().optional(), reasoning: z.string().optional(), title: z.string().optional() }).parse(record.data);
+    const input = z.object({ id: z.string().min(1).max(80), prompt: z.string().min(1), provider: z.string().optional(), model: z.string().optional(), reasoning: z.string().optional(), title: z.string().optional(), service_tier: z.enum(["fast", "default"]).optional() }).parse(record.data);
     // One start per request, even when the parent's stream replays it.
     const requestId = `child_${createHash("sha256").update(`${parent.threadId}:${input.id}`).digest("hex").slice(0, 40)}`;
     let child = this.deps.db.select().from(cloudroomThreads).where(eq(cloudroomThreads.startRequestId, requestId)).get()?.threadId ?? null;
@@ -2389,7 +2393,7 @@ class CloudroomService {
         const reasoning = reasoningLevelSchema.safeParse(input.reasoning ?? (same ? parent.reasoning : undefined));
         if (input.reasoning && !reasoning.success) throw new ApiError(400, "cloudroom_reasoning", `Unknown effort level ${input.reasoning}.`);
         child = (await this.create({
-          projectId: parentThread.projectId, providerId, ...(model ? { model } : {}), ...(reasoning.success ? { reasoningLevel: reasoning.data } : {}), ...(input.title ? { title: input.title } : {}),
+          projectId: parentThread.projectId, providerId, ...(model ? { model } : {}), ...(reasoning.success ? { reasoningLevel: reasoning.data } : {}), ...(input.title ? { title: input.title } : {}), ...(input.service_tier ? { serviceTier: input.service_tier } : {}),
           input: [{ type: "text", text: input.prompt, mentions: [] }], parentThreadId: parentThread.id, requestId,
           origin: "cli", environment: { type: "project-default" }, startedOnBehalfOf: null, originKind: null,
         }, true)).id;

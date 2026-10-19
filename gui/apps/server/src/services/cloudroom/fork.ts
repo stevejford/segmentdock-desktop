@@ -9,7 +9,7 @@ import { UPLOAD_PART, type CloudroomClient, type Harness, type TeleportManifest 
 import { cloudroom } from "./commands.js";
 import { binding } from "./store.js";
 import { download, findNative, vm } from "./teleport-local.js";
-import { MAX_FILE, MAX_TOTAL, SKIPPED } from "./project-copy.js";
+import { SKIPPED } from "./project-copy.js";
 
 /** A Cloud fork: a new Cloud thread, in its own sandbox, that continues another Cloud thread's conversation
  *  from a chosen turn, with that thread's code (docs/scopes/sandboxes.md). Saved in the fork's first message. */
@@ -27,7 +27,23 @@ export const FORK_HINT = "[Cloud fork]\nThis conversation was forked from anothe
 // Core takes teleport uploads in 1 MB parts.
 const PART = 1024 * 1024;
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-type SourceCode = Buffer | { archive: Buffer };
+type Code = { data: Buffer; origin: string; full?: () => Promise<Buffer> };
+const isFiles = (data: Buffer) => data[0] === 0x1f && data[1] === 0x8b;
+const skippedNames = () => [...SKIPPED, ".cloudroom"].map((name) => `-name ${quote(name)}`).join(" -o ");
+const MISSING_HISTORY = 3;
+const PRUNE = `import os,shutil,sys,tarfile
+root,skip=sys.argv[1],set(sys.argv[3:])
+with tarfile.open(sys.argv[2]) as t: names={os.path.normpath(m.name) for m in t if not m.isdir()}
+for d,dirs,files in os.walk(root):
+    links=[x for x in dirs if os.path.islink(os.path.join(d,x))]
+    dirs[:]=[x for x in dirs if x not in skip and x not in links]
+    for f in files+links:
+        p=os.path.join(d,f)
+        if f not in skip and os.path.relpath(p,root) not in names: os.remove(p)
+for n in names:
+    p=os.path.join(root,n)
+    if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p)
+`;
 
 export function cloudForkOf(input: string | undefined): CloudFork | null {
   const fork = input ? (JSON.parse(input) as { fork?: unknown }).fork : undefined;
@@ -61,7 +77,7 @@ export async function startCloudFork(
   deps: Parameters<typeof cloudroom>[0], client: CloudroomClient, threadId: string, fork: CloudFork,
   start: Omit<TeleportManifest, "request_id" | "harness" | "native_id" | "files" | "handoff" | "queued" | "fork">,
   saveTransfer: (id: string) => void,
-): Promise<{ sessionId: string; transfer: string; code: Promise<SourceCode | Error | null> }> {
+): Promise<{ sessionId: string; transfer: string; code: Promise<Code | Error | null> }> {
   const source = binding(deps.db, fork.source_thread_id);
   const harness = getThread(deps.db, fork.source_thread_id)?.providerId;
   if (!source?.sessionId || !source.nativeId || !/^[A-Za-z0-9_-]+$/.test(source.nativeId) || !harness || !FORK_HARNESSES.includes(harness))
@@ -98,7 +114,7 @@ export async function startCloudFork(
 
 export const CHILD_HINT = "[Cloud child]\nYou run in your own sandbox. Cloudroom is copying your parent thread's code (its commits and uncommitted changes) into this folder. Run `room-cli files wait` before you read or change files; it returns once the code lands. Never recreate missing files.";
 
-export async function threadCode(deps: Parameters<typeof cloudroom>[0], threadId: string, id: string): Promise<SourceCode | Error | null> {
+export async function threadCode(deps: Parameters<typeof cloudroom>[0], threadId: string, id: string): Promise<Code | Error | null> {
   try {
     const source = binding(deps.db, threadId);
     if (!source?.sessionId) return null;
@@ -118,112 +134,90 @@ async function idle(client: CloudroomClient, sessionId: string): Promise<void> {
   }
 }
 
-export async function sourceCode(from: CloudroomClient, workspace: string, id: string): Promise<SourceCode> {
+export async function sourceCode(from: CloudroomClient, workspace: string, id: string): Promise<Code | null> {
+  const pack = async (thin: boolean): Promise<Code | null> => {
+    const [path, origin = ""] = (await vm(from, codeScript(workspace, id, thin))).toString().trim().split("\n");
+    if (!path) return null;
+    try { return { data: await download(from, path, 500), origin: origin.trim() }; }
+    finally { await vm(from, `rm -f ${quote(path)}`).catch(() => {}); }
+  };
+  const code = await pack(true);
+  if (!code || isFiles(code.data)) return code;
+  return {
+    ...code,
+    full: async () => {
+      const complete = await pack(false);
+      if (!complete) throw new Error("The source thread's folder is gone.");
+      return complete.data;
+    },
+  };
+}
+
+function codeScript(workspace: string, id: string, thin: boolean): string {
   const ref = `refs/cloudroom/${id}`;
-  const packed = (await vm(from, [
-    `cd ${quote(workspace)} 2>/dev/null && { [ -e .git ] || [ -L .git ]; } && git rev-parse -q --verify HEAD >/dev/null || exit 0`,
-    // A temporary index, so the source's own staging area stays as it was. An empty file is not a valid index.
+  return [
+    `cd ${quote(workspace)} 2>/dev/null || exit 0`,
+    `if ! { [ -e .git ] || [ -L .git ]; } || ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then f=~/.cache/cloudroom/${id}.tgz && mkdir -p ~/.cache/cloudroom || exit 1`,
+    `  l="$f.list" && find . -mindepth 1 \\( ${skippedNames()} \\) -prune -o \\( -type f -o -type l \\) -print0 > "$l" && { tar -czf "$f" --ignore-failed-read --warning=no-file-changed --null -T "$l"; [ $? -le 1 ] && [ -s "$f" ]; } && echo "$f"; code=$?; rm -f "$l"; exit $code`,
+    "fi",
     `index=$(mktemp) && rm -f "$index" && trap 'rm -f "$index"; git update-ref -d ${ref} 2>/dev/null' EXIT`,
     `cp "$(git rev-parse --git-path index)" "$index" 2>/dev/null`,
     `GIT_INDEX_FILE="$index" git add -A >/dev/null 2>&1 && tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 1`,
     `commit=$(git -c user.name=Cloudroom -c user.email=cloudroom@localhost commit-tree "$tree" -p HEAD -m 'Cloudroom fork: uncommitted changes') || exit 1`,
     `git update-ref ${ref} "$commit" && mkdir -p ~/.cache/cloudroom || exit 1`,
     `f=~/.cache/cloudroom/${id}.bundle`,
-    `{ git bundle create -q "$f" ${ref} --not --remotes 2>/dev/null || git bundle create -q "$f" ${ref}; } && echo "$f"`,
-  ].join("\n"))).toString().trim();
-  if (!packed) return { archive: await sourceFiles(from, workspace, id) };
-  try { return await download(from, packed, 500); }
-  finally { await vm(from, `rm -f ${quote(packed)}`).catch(() => {}); }
+    thin
+      ? `{ git bundle create -q "$f" ${ref} --not --remotes 2>/dev/null || git bundle create -q "$f" ${ref}; } && echo "$f" || exit 1`
+      : `git bundle create -q "$f" ${ref} && echo "$f" || exit 1`,
+    "git remote get-url origin 2>/dev/null; true",
+  ].join("\n");
 }
 
-async function sourceFiles(from: CloudroomClient, workspace: string, id: string): Promise<Buffer> {
-  const packed = (await vm(from, [
-    `cd ${quote(workspace)} && mkdir -p ~/.cache/cloudroom || exit 1`,
-    `f=~/.cache/cloudroom/${id}.tgz; list=$(mktemp) || exit 1`,
-    `complete=0; trap 'rm -f "$list"; [ "$complete" = 1 ] || rm -f "$f"' EXIT`,
-    `python3 - "$list" ${quote(JSON.stringify([...SKIPPED]))} ${MAX_FILE} ${MAX_TOTAL} <<'PY' || exit 1`,
-    `import json, os, stat, subprocess, sys`,
-    `skipped, max_file, max_total = set(json.loads(sys.argv[2])), int(sys.argv[3]), int(sys.argv[4])`,
-    `listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], capture_output=True) if os.path.lexists('.git') else None`,
-    `if listed is not None and listed.returncode == 0:`,
-    `    paths = listed.stdout.split(b'\\0')`,
-    `    ignored = subprocess.run(['git', 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], capture_output=True, check=True).stdout.split(b'\\0')`,
-    `    paths += [p for p in ignored if os.path.basename(p).startswith(b'.env')]`,
-    `else:`,
-    `    paths = []`,
-    `    for folder, dirs, files in os.walk(b'.', followlinks=False):`,
-    `        dirs[:] = [d for d in dirs if os.fsdecode(d) not in skipped]`,
-    `        paths.extend(os.path.relpath(os.path.join(folder, name)) for name in files + [d for d in dirs if os.path.islink(os.path.join(folder, d))])`,
-    `total = 0`,
-    `with open(sys.argv[1], 'wb') as output:`,
-    `    for path in sorted(set(paths)):`,
-    `        if not path or any(os.fsdecode(part) in skipped for part in path.split(b'/')): continue`,
-    `        info = os.lstat(path)`,
-    `        if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)) or info.st_size > max_file: continue`,
-    `        total += info.st_size`,
-    `        if total > max_total: raise ValueError('The project is over 1 GB without ignored and large files.')`,
-    `        output.write(path + b'\\0')`,
-    `PY`,
-    `tar -czf "$f" --null --no-recursion -T "$list" || exit 1`,
-    `complete=1; printf '%s\\n' "$f"`,
-  ].join("\n"))).toString().trim();
-  if (!packed) throw new Error("The source project's files could not be packed.");
-  try { return await download(from, packed, 500); }
-  finally { await vm(from, `rm -f ${quote(packed)}`).catch(() => {}); }
+async function uploadCode(client: CloudroomClient, file: string, data: Buffer): Promise<void> {
+  for (let offset = 0; offset < data.length; offset += UPLOAD_PART) {
+    const part = new Uint8Array(data.subarray(offset, offset + UPLOAD_PART));
+    const result = await client.runOnVm({ command: `mkdir -p ~/.cache/cloudroom && truncate -s ${offset} ~/${file} && cat >> ~/${file}` }, undefined, part);
+    if (result.code !== 0) throw new Error(Buffer.from(result.stderr, "hex").toString().trim() || "The code upload failed.");
+  }
 }
 
-/** Puts the source's code in the fork's folder once its project copy landed. Returns why it could not, or null. */
-export async function landForkCode(client: CloudroomClient, started: { sessionId: string; transfer: string; code: Promise<SourceCode | Error | null> | null }): Promise<string | null> {
-  const bundle = await started.code;
-  if (!bundle) return "The source thread's code was not copied, since its folder has no Git history.";
+export async function landForkCode(client: CloudroomClient, started: { sessionId: string; transfer: string; code: Promise<Code | Error | null> | null }): Promise<string | null> {
+  const code = await started.code;
+  if (!code) return "The source thread's code was not copied, since it has no project folder.";
   try {
-    if (bundle instanceof Error) throw bundle;
-    const workspace = (await client.sessionWorkspace(started.sessionId)).path;
-    if (Buffer.isBuffer(bundle)) await applyForkCode(client, workspace, started.transfer, bundle);
-    else await applySourceFiles(client, workspace, started.transfer, bundle.archive);
+    if (code instanceof Error) throw code;
+    await applyForkCode(client, (await client.sessionWorkspace(started.sessionId)).path, started.transfer, code);
     return null;
   } catch (error) {
     return `The source thread's code could not be copied: ${error instanceof Error ? error.message : String(error)}.`;
   }
 }
 
-async function applySourceFiles(client: CloudroomClient, workspace: string, id: string, archive: Buffer): Promise<void> {
-  const file = `.cache/cloudroom/${id}.tgz`;
-  try {
-    for (let offset = 0; offset < archive.length; offset += UPLOAD_PART) {
-      const part = new Uint8Array(archive.subarray(offset, offset + UPLOAD_PART));
-      const result = await client.runOnVm({ command: `mkdir -p ~/.cache/cloudroom && truncate -s ${offset} ~/${file} && cat >> ~/${file}` }, undefined, part);
-      if (result.code !== 0) throw new Error(Buffer.from(result.stderr, "hex").toString().trim() || "The code upload failed.");
-    }
-    await vm(client, [
-      `cd ${quote(workspace)} && child_entries=$(find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .cloudroom -printf x -quit) && [ -z "$child_entries" ] || { echo 'The child folder already has files, so they were kept and the code was not copied in.' >&2; exit 1; }`,
-      `if [ ! -e .git ] && [ ! -L .git ] && ! git rev-parse --git-dir >/dev/null 2>&1; then git init -q . || exit 1; fi`,
-      `cd ${quote(workspace)} && [ -e .git ] && git rev-parse --git-dir >/dev/null 2>&1 || { echo 'The project folder has no Git repository.' >&2; exit 1; }`,
-      `if git rev-parse -q --verify HEAD >/dev/null && ! git diff --quiet HEAD; then echo 'The folder already had changes, so they were kept and the code was not copied in' >&2; exit 1; fi`,
-      `tar -xzf ~/${file} -C ${quote(workspace)} --exclude=.cloudroom`,
-    ].join("\n"));
-  } finally { await vm(client, `rm -f ~/${file}`).catch(() => {}); }
-}
-
-export async function prepareForkWorkspace(client: CloudroomClient, workspace: string): Promise<void> {
-  await vm(client, `cd ${quote(workspace)} && if [ ! -e .git ] && [ ! -L .git ] && ! git rev-parse --git-dir >/dev/null 2>&1 && fork_entries=$(find . -mindepth 1 -maxdepth 1 -printf x -quit) && [ -z "$fork_entries" ]; then git init -q .; fi`);
-}
-
-/** Moves the fork's branch to the source's commit and leaves the source's uncommitted changes uncommitted, unless
- *  the folder already has changes. */
-async function applyForkCode(client: CloudroomClient, workspace: string, id: string, bundle: Buffer): Promise<void> {
-  await prepareForkWorkspace(client, workspace);
-  const file = `.cache/cloudroom/${id}.bundle`;
-  for (let offset = 0; offset < bundle.length; offset += UPLOAD_PART) {
-    const part = new Uint8Array(bundle.subarray(offset, offset + UPLOAD_PART));
-    const result = await client.runOnVm({ command: `mkdir -p ~/.cache/cloudroom && truncate -s ${offset} ~/${file} && cat >> ~/${file}` }, undefined, part);
-    if (result.code !== 0) throw new Error(Buffer.from(result.stderr, "hex").toString().trim() || "The code upload failed.");
+async function applyForkCode(client: CloudroomClient, workspace: string, id: string, code: Code): Promise<void> {
+  const files = isFiles(code.data);
+  const file = `.cache/cloudroom/${id}.${files ? "tgz" : "bundle"}`;
+  await uploadCode(client, file, code.data);
+  if (files) {
+    const skipped = [...SKIPPED, ".cloudroom"].map(quote).join(" ");
+    await vm(client, `mkdir -p ${quote(workspace)} && cd ${quote(workspace)} && python3 -I -c ${quote(PRUNE)} . ~/${file} ${skipped} && tar -xzf ~/${file}; code=$?; rm -f ~/${file}; exit $code`);
+    return;
   }
-  await vm(client, [
-    `cd ${quote(workspace)} && [ -e .git ] && git rev-parse --git-dir >/dev/null 2>&1 || { echo 'The project folder has no Git repository.' >&2; rm -f ~/${file}; exit 1; }`,
-    // Never reset over work the agent already did here: keep it and say why the code was not copied.
-    `if git rev-parse -q --verify HEAD >/dev/null && ! git diff --quiet HEAD; then echo 'The folder already had changes, so they were kept and the code was not copied in' >&2; rm -f ~/${file}; exit 1; fi`,
-    `{ git fetch -q ~/${file} refs/cloudroom/${id} 2>/dev/null || { git fetch -q origin; git fetch -q ~/${file} refs/cloudroom/${id}; }; } && git reset -q --hard FETCH_HEAD && git reset -q HEAD~1`,
-    `code=$?; rm -f ~/${file}; exit $code`,
-  ].join("\n"));
+  const land = () => client.runOnVm({
+    command: [
+      `cd ${quote(workspace)} && { { { [ -e .git ] || [ -L .git ]; } && git rev-parse --git-dir >/dev/null 2>&1; } || { git init -q && git symbolic-ref HEAD refs/heads/cloudroom/${id}; }; } || { rm -f ~/${file}; exit 1; }`,
+      code.origin ? `git remote get-url origin >/dev/null 2>&1 || git remote add origin ${quote(code.origin)}` : "",
+      `if git rev-parse -q --verify HEAD >/dev/null && ! git diff --quiet HEAD; then echo 'The folder already had changes, so they were kept and the code was not copied in' >&2; rm -f ~/${file}; exit 1; fi`,
+      `git bundle verify -q ~/${file} >/dev/null 2>&1 || GIT_TERMINAL_PROMPT=0 git fetch -q origin >/dev/null 2>&1; git bundle verify -q ~/${file} >/dev/null 2>&1 || { rm -f ~/${file}; exit ${MISSING_HISTORY}; }`,
+      `git fetch -q ~/${file} refs/cloudroom/${id} && git reset -q --hard FETCH_HEAD && git reset -q HEAD~1`,
+      `code=$?; rm -f ~/${file}; exit $code`,
+    ].join("\n"),
+    stdin: "",
+  });
+  let result = await land();
+  if (result.code === MISSING_HISTORY && code.full) {
+    await uploadCode(client, file, await code.full());
+    result = await land();
+  }
+  if (result.code !== 0 || result.truncated)
+    throw new Error(Buffer.from(result.stderr, "hex").toString().trim() || (result.code === MISSING_HISTORY ? "It needs Git history this sandbox could not fetch" : `Cloud command failed (${result.code})`));
 }
