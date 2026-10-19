@@ -716,20 +716,6 @@ class CloudroomService {
     return { id: project?.id ?? PERSONAL_PROJECT_ID, repository: project && project.id !== PERSONAL_PROJECT_ID ? githubRepository(project.gitRemoteUrl) : null, folder: workspaceName(project?.name ?? "project") };
   }
 
-  /** The project of the newest cloud thread from the last 7 days, if any. */
-  private recentCloudProject(): string | undefined {
-    const recent = bindings(this.deps.db).filter(saved => sandboxThread(saved.coreUrl))
-      .map(saved => getThread(this.deps.db, saved.threadId))
-      .filter(thread => thread && !thread.archivedAt && !thread.deletedAt)
-      .sort((a, b) => b!.createdAt - a!.createdAt)[0];
-    return recent && Date.now() - recent.createdAt < 7 * 86_400_000 ? recent.projectId : undefined;
-  }
-
-  private async warmRecentProject(): Promise<void> {
-    const project = this.recentCloudProject();
-    if (project) await this.warmSandbox(project, "app_launch");
-  }
-
   async warmSandbox(projectId: string, trigger: SandboxTrigger = "composer"): Promise<void> {
     if (!await this.newThreadsInSandboxes()) return;
     await this.syncLogins();
@@ -737,13 +723,7 @@ class CloudroomService {
     await this.sandboxes.warm(this.sandboxProject(projectId), trigger);
   }
 
-  private activityAt = 0;
-  /** Any app use, Local threads included, keeps the spares warm, so no cloud thread boots (ADRs 0159, 0164). */
-  async noteActivity(): Promise<void> {
-    if (Date.now() - this.activityAt < 30_000) return;
-    this.activityAt = Date.now();
-    await this.warmSandbox(this.recentCloudProject() ?? PERSONAL_PROJECT_ID, "app_activity");
-  }
+  noteActivity(): Promise<void> { return Promise.resolve(); }
 
   private active = { day: "", at: 0 };
   /** Reports once per UTC day that this account sent a message, Local or Cloud, with past days' active minutes. Failures retry after 10 minutes. */
@@ -1959,7 +1939,6 @@ class CloudroomService {
     void this.reportOnboarding();
     void this.syncLogins();
     void this.uploadMacConfig();
-    void this.warmRecentProject().catch(() => {});
     this.timer = setInterval(() => {
       this.teleportRecovery?.();
       void this.uploadMacConfig(); // Rate-limited to once a minute; only changed skills are sent.
