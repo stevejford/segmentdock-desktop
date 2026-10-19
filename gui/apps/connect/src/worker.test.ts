@@ -159,7 +159,7 @@ afterAll(async () => {
 
 describe("Cloudroom Connect relay", () => {
   it("serves immutable owned icons only on registered app origins without changing private routing", async () => {
-    const path = "/icon-192.png?v=segmentdock-four-v1";
+    const path = "/icon-192.png?v=segmentdock-four-v2";
     const before = seen.length;
     const icon = await fetchRelay(`https://${handle}.${BASE}${path}`);
     expect(icon.status).toBe(200);
@@ -176,7 +176,7 @@ describe("Cloudroom Connect relay", () => {
     expect((await fetchRelay(`https://${handle}--5173.${BASE}${path}`)).status).toBe(401);
     expect((await fetchRelay(`https://${handle}.${BASE}${path}`, { method: "POST" })).status).toBe(401);
     expect((await fetchRelay(`https://${handle}.${BASE}${path}`, { headers: { upgrade: "websocket" } })).status).toBe(401);
-    const unknown = await fetchRelay(`https://${handle}.${BASE}/icon-not-owned.png?v=segmentdock-four-v1`);
+    const unknown = await fetchRelay(`https://${handle}.${BASE}/icon-not-owned.png?v=segmentdock-four-v2`);
     expect(await unknown.text()).toContain("mac:app:/icon-not-owned.png");
     const privateApi = await fetchRelay(`https://${handle}.${BASE}/api/v1/threads`);
     expect(privateApi.status).toBe(401);
@@ -187,7 +187,7 @@ describe("Cloudroom Connect relay", () => {
       headers: { "if-none-match": '"old-cloudroom"', "if-modified-since": "Mon, 19 Oct 2026 04:34:18 GMT" },
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ name: "SegmentDock", theme_color: "#00D4F5", start_url: "/", scope: "/" });
+    expect(await response.json()).toMatchObject({ name: "SegmentDock", theme_color: "#F6821F", start_url: "/", scope: "/" });
     expect(seen.at(-1)!.headers["if-none-match"]).toBeUndefined();
     expect(seen.at(-1)!.headers["if-modified-since"]).toBeUndefined();
   });
@@ -196,8 +196,8 @@ describe("Cloudroom Connect relay", () => {
     const cookie = await signInPhone();
     const response = await fetchRelay(`https://${handle}.${BASE}/brand-head`, { headers: { ...HTML, cookie, "if-none-match": '"old-head"', "accept-encoding": "gzip, br" } });
     const html = await response.text();
-    expect(html).toContain('manifest.webmanifest?existing=1&v=segmentdock-four-v1');
-    expect(html).toContain('".webmanifest?v=segmentdock-four-v1"');
+    expect(html).toContain('manifest.webmanifest?existing=1&v=segmentdock-four-v2');
+    expect(html).toContain('".webmanifest?v=segmentdock-four-v2"');
     let observer: (() => void) | undefined;
     const link = { href: `https://${handle}.${BASE}/manifest.webmanifest?v=room` };
     runInNewContext(html.match(/<script nonce="kept">([\s\S]*?)<\/script>/)![1], {
@@ -207,9 +207,9 @@ describe("Cloudroom Connect relay", () => {
     });
     link.href = `https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=room`;
     observer!();
-    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v1`);
+    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v2`);
     observer!();
-    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v1`);
+    expect(link.href).toBe(`https://${handle}.${BASE}/manifest-blue.webmanifest?keep=1&v=segmentdock-four-v2`);
     link.href = "https://other.example/manifest.webmanifest?v=room";
     observer!();
     expect(link.href).toBe("https://other.example/manifest.webmanifest?v=room");

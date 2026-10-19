@@ -1,7 +1,7 @@
 import { MOBILE_BRAND_VERSION } from "./mobile-brand-assets.js";
 
 const STYLE = `
-:root{--accent:#00D4F5}*{box-sizing:border-box}
+:root{--accent:#F6821F}*{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#080B0D;color:#fafafa;font:16px/1.6 Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:440px;padding:36px;border:1px solid #303030;background:#141414}
 .brand{color:inherit;text-decoration:none;font-size:24px;font-weight:700;letter-spacing:-1px}.brand img{width:48px;height:48px;border-radius:12px}.brand{display:flex;align-items:center;gap:12px}.brand span{color:var(--accent)}
@@ -27,7 +27,7 @@ function page(body: string, status: number, refreshSeconds?: number): Response {
       ? ""
       : `<meta http-equiv="refresh" content="${refreshSeconds}">`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#00D4F5">${refresh}<title>SegmentDock</title><style>${STYLE}</style></head><body><main><a class="brand" href="https://segmentdock.com"><img src="https://segmentdock.com/brand/icon-192.png?v=${MOBILE_BRAND_VERSION}" alt="">SegmentDock<span>.</span></a>${body}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#F6821F">${refresh}<title>SegmentDock</title><style>${STYLE}</style></head><body><main><a class="brand" href="https://segmentdock.com"><img src="https://segmentdock.com/brand/icon-192.png?v=${MOBILE_BRAND_VERSION}" alt="">SegmentDock<span>.</span></a>${body}</main></body></html>`,
     {
       status,
       headers: {

@@ -288,7 +288,7 @@ export async function mobileManifest(response: Response): Promise<Response> {
   for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
   headers.set("content-type", "application/manifest+json");
   headers.set("cache-control", "no-store");
-  return new Response(JSON.stringify({ ...value, name: "SegmentDock", short_name: "SegmentDock", theme_color: "#00D4F5", background_color: "#080B0D", icons: MOBILE_BRAND_ICONS }), { headers });
+  return new Response(JSON.stringify({ ...value, name: "SegmentDock", short_name: "SegmentDock", theme_color: "#F6821F", background_color: "#080B0D", icons: MOBILE_BRAND_ICONS }), { headers });
 }
 
 function sessionToken(request: Request): string | null {
