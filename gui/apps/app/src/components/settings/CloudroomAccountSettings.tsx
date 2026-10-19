@@ -98,7 +98,7 @@ function BillingRow() {
         <p className="text-foreground">Plan & billing</p>
         <p className="text-xs text-subtle-foreground/75">Your plan, usage, and invoices.</p>
       </div>
-      <Button variant="ghost" size="sm" className="text-muted-foreground" aria-label="Open plan and billing" onClick={() => openUrlInExternalBrowser("https://www.cloudroom.dev/billing")}>Open<Icon name="ExternalLink" aria-hidden /></Button>
+      <Button variant="ghost" size="sm" className="text-muted-foreground" aria-label="Open plan and billing" onClick={() => openUrlInExternalBrowser("https://segmentdock.com/billing")}>Open<Icon name="ExternalLink" aria-hidden /></Button>
     </div>
   </div>;
 }

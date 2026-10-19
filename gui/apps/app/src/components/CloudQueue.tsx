@@ -12,7 +12,7 @@ import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 // including Local threads, works as usual. The website decides; these only show it.
 export type CloudQueue = { position: number; total: number; regionBlocked: boolean };
 
-const upgrade = () => openUrlInExternalBrowser("https://www.cloudroom.dev/billing");
+const upgrade = () => openUrlInExternalBrowser("https://segmentdock.com/billing");
 
 /** Under the new-thread composer while Cloud is picked and the account waits. */
 export function CloudQueueCard({ queue, onUseLocal }: { queue: CloudQueue; onUseLocal: () => void }) {

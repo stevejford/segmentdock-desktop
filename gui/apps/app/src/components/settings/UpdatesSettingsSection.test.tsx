@@ -1457,7 +1457,7 @@ The canonical release summary.
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Update available · Download the new SegmentDock app",
+        name: "Update available · View the upstream Cloudroom download",
       }),
     );
     expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(

@@ -831,7 +831,7 @@ export function BbAppUpdateRows({
             state="update-available"
             buttonLeading={<Icon aria-hidden name="Download" className="size-3" />}
             buttonLabel="Download"
-            actionLabel="Download the new SegmentDock app"
+            actionLabel="View the upstream Cloudroom download"
             onClick={() => openUrlInExternalBrowser(DESKTOP_DOWNLOAD_URL)}
           />,
         )}

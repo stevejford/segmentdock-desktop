@@ -120,8 +120,8 @@ export function DesktopUpdateBanner() {
           </>
         ) : (
           <>
-            <strong>SegmentDock {version} is available.</strong> You have{" "}
-            {desktopInfo.version}. Download it to get the latest fixes.
+            <strong>Upstream Cloudroom {version} is available.</strong> You have{" "}
+            {desktopInfo.version}. This download is the original upstream app.
           </>
         )}
       </span>

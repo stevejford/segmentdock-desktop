@@ -109,26 +109,30 @@ It also adds more ways to customize bb.
   });
 });
 
-describe("Cloudroom changelog", () => {
+describe("SegmentDock changelog", () => {
   afterEach(() => {
     CHANGELOG_LINKS.page = null;
     CHANGELOG_LINKS.source = null;
   });
 
-  it("does not present inherited BB releases as Cloudroom updates", () => {
+  it("keeps the owned page without a configured release feed", () => {
+    expect(CHANGELOG_LINKS).toEqual({ page: "https://segmentdock.com/changelog", source: null });
+  });
+
+  it("does not present inherited BB releases as SegmentDock updates", () => {
     expect(CHANGELOG_ENTRIES).toEqual([]);
     expect(LATEST_CHANGELOG_ENTRY).toBeNull();
     expect(RELEASE_META).toEqual({});
   });
 
-  it("does not fetch until a Cloudroom source is configured", async () => {
+  it("does not fetch until a SegmentDock source is configured", async () => {
     CHANGELOG_LINKS.source = null;
     const fetchFn = vi.fn(async () => new Response("## 12\n\nA Cloudroom release."));
     expect(await fetchLatestChangelogEntry(fetchFn)).toBeNull();
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it("reads a configured Cloudroom source and reports unusable responses", async () => {
+  it("reads a configured source and reports unusable responses", async () => {
     CHANGELOG_LINKS.source = "https://example.test/cloudroom/changelog.md";
     const signal = new AbortController().signal;
     const fetchFn = vi.fn(async () => new Response("## 12\n\nA Cloudroom release."));

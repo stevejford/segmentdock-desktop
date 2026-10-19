@@ -20,7 +20,7 @@ export function CloudUsageLimitNotice() {
       <PromptStackCard ariaLabel="Cloud usage limit" className="space-y-2 p-3 text-xs">
         <p className="text-sm font-medium">You hit the Free plan's cloud limit.</p>
         <p className="text-muted-foreground">Your messages are saved, and Local threads still work. Pro gives you 10× more cloud agents and no daily limit.</p>
-        <Button type="button" size="sm" onClick={() => openUrlInExternalBrowser("https://www.cloudroom.dev/billing")}>
+        <Button type="button" size="sm" onClick={() => openUrlInExternalBrowser("https://segmentdock.com/billing")}>
           Upgrade to Pro<span className="font-normal opacity-70">$50/mo</span><Icon name="ArrowRight" aria-hidden />
         </Button>
       </PromptStackCard>
@@ -44,7 +44,7 @@ export function CloudDiskFullNotice() {
     <PromptStackCard ariaLabel="Cloud disk full" className="space-y-2 p-3 text-xs">
       <p className="text-sm font-medium">This cloud sandbox is out of disk space.</p>
       <p className="text-muted-foreground">Free sandboxes have 10 GB. Pro and Ultra get 20 GB and twice the CPU and memory for every new thread.</p>
-      <Button type="button" size="sm" onClick={() => openUrlInExternalBrowser("https://www.cloudroom.dev/billing")}>Upgrade</Button>
+      <Button type="button" size="sm" onClick={() => openUrlInExternalBrowser("https://segmentdock.com/billing")}>Upgrade</Button>
     </PromptStackCard>
   );
 }
