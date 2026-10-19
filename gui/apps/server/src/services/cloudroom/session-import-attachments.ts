@@ -68,7 +68,8 @@ export async function importMessageAttachments(dataDir: string, projectId: strin
       }
       const image = mime.startsWith("image/");
       if (bytes.length > (image ? 10 : 25) * 1024 * 1024 || total + bytes.length > 100 * 1024 * 1024) throw new Error("attachment exceeds import limit");
-      const extension = /^\.[a-z0-9]{1,10}$/i.test(extname(name)) ? extname(name).toLowerCase() : "";
+      const originalExtension = entry.dataUrl ? `.${mimeTypes.extension(mime) || "bin"}` : extname(name);
+      const extension = /^\.[a-z0-9]{1,10}$/i.test(originalExtension) ? originalExtension.toLowerCase() : "";
       const stored = `${prefix}${createHash("sha256").update(bytes).digest("hex")}${extension}`;
       const directory = join(dataDir, "attachments", projectId);
       await mkdir(directory, { recursive: true, mode: 0o700 });

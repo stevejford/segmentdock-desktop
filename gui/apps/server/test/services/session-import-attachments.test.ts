@@ -32,5 +32,7 @@ it("preserves bounded embedded images without fetching remote content", async ()
   const root = await mkdtemp(join(tmpdir(), "import-attachments-")); roots.push(root);
   const result = await importMessageAttachments(root, "project", "", [{ path: "embedded-image.png", dataUrl: "data:image/png;base64,aGVsbG8=" }]);
   expect(result.unavailable).toEqual([]); expect(result.input[0]?.type).toBe("localImage");
+  const jpeg = await importMessageAttachments(root, "project", "", [{ path: "original.png", dataUrl: "data:image/jpeg;base64,aGVsbG8=" }]);
+  expect(jpeg.input[0]).toMatchObject({ type: "localImage", path: expect.stringMatching(/\.jpe?g$/) });
   expect((await importMessageAttachments(root, "project", "", [{ path: "unsupported", dataUrl: "data:text/html;base64,aGVsbG8=" }])).unavailable).toEqual(["unsupported"]);
 });

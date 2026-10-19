@@ -19,7 +19,7 @@ import { parseStoredEvent } from "../threads/thread-data.js";
 import { createClientTurnRequestId } from "../threads/thread-events.js";
 import { waitForStart } from "./bb-import.js";
 import { createMoreThread, isMoreHarness, moreSessions, moreTurns, type MoreHarness } from "./session-import-more.js";
-import { codexTurns, codexSessions, stageCodexSession, type CodexSource } from "./session-import-codex.js";
+import { codexAttachmentMessages, codexSessions, stageCodexSession, type CodexSource } from "./session-import-codex.js";
 
 export type SessionHarness = "claude-code" | "codex" | MoreHarness;
 export interface NativeSession { harness: SessionHarness; id: string; title: string; cwd: string; updatedAt: number; source?: CodexSource; cwdAvailable?: boolean }
@@ -94,33 +94,26 @@ export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
   let restored = 0;
   const unavailable = new Set<string>();
   const occurrences = new Map<string, number>();
-  let native: Map<string, NativeAttachment[][]> | null = null;
+  const native = new Map<string, NativeAttachment[][]>();
+  const source = codexImportSource(deps, threadId)!;
+  const session = (await codexSessions()).find((entry) => entry.id === source.id && entry.path === source.path && (entry.source?.accountId ?? null) === source.accountId);
+  if (session) for (const message of await codexAttachmentMessages(session.path)) native.set(message.text, [...native.get(message.text) ?? [], message.attachments]);
   for (const row of rows) {
     const payload = JSON.parse(row.data);
     const text = payload.input?.filter((part: PromptInput) => part.type === "text").map((part: { text: string }) => part.text).join("\n") ?? "";
     const originalText = payload.input?.find((part: PromptInput) => part.type === "text")?.text ?? "";
     const occurrence = occurrences.get(originalText) ?? 0;
     occurrences.set(originalText, occurrence + 1);
-    let copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, [], payload.input);
-    const previousNote = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
-    if (copied.unavailable.some((name) => /\.(png|jpg|jpeg|gif|webp)$/i.test(name))) {
-      if (!native) {
-        native = new Map();
-        const source = codexImportSource(deps, threadId)!;
-        const session = (await codexSessions()).find((entry) => entry.id === source.id && entry.path === source.path && (entry.source?.accountId ?? null) === source.accountId);
-        if (session) for (const turn of await codexTurns(session.path)) native.set(turn.text, [...native.get(turn.text) ?? [], turn.attachments ?? []]);
-      }
-      const embedded = native.get(originalText)?.[occurrence];
-      if (embedded?.length) copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, embedded, payload.input);
-    }
+    const copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, native.get(originalText)?.[occurrence] ?? [], payload.input);
     const additions = copied.input.filter((part) => !payload.input.some((existing: PromptInput) => "path" in existing && "path" in part && existing.path === part.path));
     for (const name of copied.unavailable) unavailable.add(name);
     const note = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
-    const clearedNote = previousNote && previousNote !== note && payload.input.some((part: PromptInput, index: number) => index > 0 && part.type === "text" && part.text === previousNote);
+    const staleNote = (part: PromptInput, index: number) => index > 0 && part.type === "text" && part.text.startsWith("Unavailable attachments: ") && part.text !== note;
+    const clearedNote = payload.input.some(staleNote);
     if (!additions.length && !clearedNote && (!note || text.includes(note))) continue;
-    if (clearedNote) payload.input = payload.input.filter((part: PromptInput, index: number) => !(index > 0 && part.type === "text" && part.text === previousNote));
+    if (clearedNote) payload.input = payload.input.filter((part: PromptInput, index: number) => !staleNote(part, index));
     payload.input.push(...additions);
-    if (note && !text.includes(note)) payload.input.push({ type: "text", text: note, mentions: [] });
+    if (note && !payload.input.some((part: PromptInput) => part.type === "text" && (part.text === note || part.text.endsWith(`\n\n${note}`)))) payload.input.push({ type: "text", text: note, mentions: [] });
     const after = JSON.stringify(payload);
     parseStoredEvent({ ...row, data: after });
     updates.push({ id: row.id, before: row.data, after });
