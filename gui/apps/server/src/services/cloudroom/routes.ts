@@ -17,7 +17,7 @@ import { startClaudeVersionSync } from "./harness-versions.js";
 import { macSignedInAgents } from "./mac-agents.js";
 import { autoDeleteDaysSchema, readAutoDelete, saveAutoDelete, startAutoDeleteSync } from "./auto-delete.js";
 import { importBbThreads } from "./bb-import.js";
-import { importNativeSessions, listNativeSessions } from "./session-import.js";
+import { codexImportSource, reimportCodexThread, importNativeSessions, listNativeSessions } from "./session-import.js";
 import { exportableChats, exportChats } from "./chat-export.js";
 import { copyToMac, openOnMac, teleportingToLocal, teleportToLocal } from "./teleport-local.js";
 import { cloudEnvironmentRequestSchema, macCodexLogin, macMcpServers, macSkills, macVariables, sandboxThread, startMacCodexLogin, type CloudEnvironmentRequest } from "./sandboxes.js";
@@ -102,6 +102,11 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
       sessions: z.array(z.object({ harness: z.enum(["claude-code", "codex", "pi", "acp-hermes-agent"]), id: z.string().min(1) }).strict()).min(1).max(2000),
     }).strict().parse(await context.req.json());
     return context.json(await importNativeSessions(deps, input.hostId, input.sessions));
+  });
+  app.get("/api/v1/cloudroom/import/codex/:threadId", context => context.json({ available: codexImportSource(deps, context.req.param("threadId")) !== null }));
+  app.post("/api/v1/cloudroom/import/codex/:threadId", async context => {
+    const input = z.object({ hostId: z.string().min(1) }).strict().parse(await context.req.json());
+    return context.json(await reimportCodexThread(deps, input.hostId, context.req.param("threadId")));
   });
   app.get("/api/v1/cloudroom/export", context => context.json({ threads: exportableChats(deps) }));
   app.post("/api/v1/cloudroom/export", async context => {

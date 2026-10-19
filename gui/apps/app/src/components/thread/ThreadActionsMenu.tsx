@@ -1,3 +1,6 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useHostDaemon } from "@/hooks/useHostDaemon";
+import { appToast } from "@/components/ui/app-toast";
 import {
   ActionMenuItem,
   ActionMenuSeparator,
@@ -250,6 +253,17 @@ function ThreadActionsMenuItems({
   const isArchived = thread.archivedAt != null;
   const isPinned = thread.pinnedAt !== null;
   const threadName = getThreadDisplayTitle(thread);
+  const client = useQueryClient();
+  const { localHostId } = useHostDaemon();
+  const reimportAvailable = useQuery({ queryKey: ["codex-reimport", thread.id], queryFn: ({ signal }) => sdk.cloudroom.codexReimportAvailable(thread.id, signal), enabled: thread.providerId === "codex", staleTime: 60_000, retry: false });
+  const reimport = useMutation({ mutationFn: async () => {
+    if (!localHostId) throw new Error("This computer is not connected yet.");
+    return sdk.cloudroom.reimportCodex(thread.id, localHostId);
+  }, onSuccess: (result) => {
+    void client.invalidateQueries();
+    if (result.imported.length) appToast.success("Latest Codex history imported as a new chat. Your existing chat is unchanged.");
+    if (result.skipped.length) appToast.error(result.skipped[0]!.reason);
+  }, onError: (error) => appToast.error(error.message) });
   const teleport = useTeleportThread(thread.id);
   const cloudLocked = useCloudLocked();
   const startTeleport = async () => {
@@ -348,6 +362,9 @@ function ThreadActionsMenuItems({
       >
         {isPinned ? "Unpin" : "Pin"}
       </ActionMenuItem>
+      {reimportAvailable.data?.available && <ActionMenuItem surface={surface} icon="Copy" disabled={reimport.isPending} onSelect={() => { reimport.mutate(); }}>
+        {reimport.isPending ? "Reimporting from Codex…" : "Reimport from Codex (new copy)"}
+      </ActionMenuItem>}
       <ThreadSectionMoveMenu
         isDrawer={isDrawer}
         onOpenDrawerStep={() => onCompactStepChange?.("move")}

@@ -100,6 +100,14 @@ export function registerImportCommands(program: Command, getUrl: () => string): 
         for (const thread of result.skipped) console.log(`Skipped   ${thread.title}: ${thread.reason}`);
       }));
   }
+  group.command("codex-refresh <thread-id>").description("Reimport the latest original Codex history into a new Local thread. Existing conversations stay untouched; sends no prompts.")
+    .option("--json", "Print JSON")
+    .action(action(async (threadId: string, options: JsonOutputOptions) => {
+      const result = await createCliBbSdk(getUrl()).cloudroom.reimportCodex(threadId, await resolveLocalHostId());
+      if (outputJson(options, result)) return;
+      for (const thread of result.imported) console.log(`Reimported ${thread.title} → ${thread.threadId}`);
+      for (const thread of result.skipped) console.log(`Skipped ${thread.title}: ${thread.reason}`);
+    }));
   group.command("share <link>").description("Copy a thread someone shared with you (a cloudroom.dev/s/... link) into a new Local thread. Its agent starts by reading it and summing up.")
     .option("--json", "Print JSON")
     .action(action(async (link: string, options: JsonOutputOptions) => {

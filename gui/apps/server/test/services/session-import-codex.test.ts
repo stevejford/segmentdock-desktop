@@ -6,7 +6,7 @@ import { events, getEnvironment, getThread } from "@cloudroom/db";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { codexSessions, stageCodexSession } from "../../src/services/cloudroom/session-import-codex.js";
-import { importNativeSessions, listNativeSessions } from "../../src/services/cloudroom/session-import.js";
+import { codexImportSource, reimportCodexThread, importNativeSessions, listNativeSessions } from "../../src/services/cloudroom/session-import.js";
 import { pendingImportFork } from "../../src/services/threads/thread-fork-history.js";
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
 import { threadMessages } from "../../src/services/threads/thread-transcript.js";
@@ -122,6 +122,59 @@ describe("Codex native import", () => {
     try { await huge.truncate(17 * 1024 * 1024 * 1024); } finally { await huge.close(); }
     await expect(stageCodexSession(session)).rejects.toThrow("16 GiB import limit");
   }, 30_000);
+
+  it("reimports the latest source into an isolated native copy without changing either account or the older thread", async () => {
+    const f = await fixture();
+    const path = await f.write(f.home, 1, "source-steve", [user("First question"), reply("First answer")]);
+    await f.write(join(f.home, "accounts", "dream"), 2, "source-dream", [user("Other account")]);
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, { id: "host-import-refresh" });
+      let importing = true;
+      const attaching = (async () => {
+        while (importing) {
+          const queued = await waitForQueuedCommand(harness, ({ command }) => command.type === "environment.attach" || command.type === "project.inspect", 100).catch(() => null);
+          if (queued?.command.type === "project.inspect") await reportQueuedCommandSuccess(harness, queued, { path: queued.command.path, gitRemoteUrl: null });
+          if (queued?.command.type === "environment.attach") await reportQueuedCommandSuccess(harness, queued, { path: queued.command.path, isGitRepo: false, isWorktree: false, branchName: null, defaultBranch: null, transcript: [] });
+        }
+      })();
+      try {
+        const initial = await importNativeSessions(harness.deps, host.id, [{ harness: "codex", id: id(1) }]);
+        const older = initial.imported[0]!.threadId;
+        const olderSnapshot = await readFile((await stageCodexSession((await codexSessions()).find((s) => s.id === id(1))!)).path);
+        await f.write(f.home, 1, "source-steve", [user("First question"), reply("First answer"), user("New question"), reply("New answer")]);
+        const sourceBytes = await readFile(path);
+        const result = await reimportCodexThread(harness.deps, host.id, older);
+        const newer = result.imported[0]!.threadId;
+        expect(newer).not.toBe(older);
+        expect(threadMessages(harness.deps.db, older)).toHaveLength(2);
+        expect(threadMessages(harness.deps.db, newer)).toEqual([{ role: "user", text: "First question" }, { role: "agent", text: "First answer" }, { role: "user", text: "New question" }, { role: "agent", text: "New answer" }]);
+        const fork = pendingImportFork(harness.deps.db, newer)!;
+        expect(fork.sourceProviderThreadId).not.toBe(id(1));
+        const snapshots = await readdir(join(f.managed, "sessions/1970/01/01"));
+        const snapshot = snapshots.find((name) => name.endsWith(`${fork.sourceProviderThreadId}.jsonl`))!;
+        const native = await readFile(join(f.managed, "sessions/1970/01/01", snapshot), "utf8");
+        expect(JSON.parse(native.split("\n")[0]!).payload.id).toBe(fork.sourceProviderThreadId);
+        expect(native.substring(native.indexOf("\n"))).toBe(sourceBytes.toString().substring(sourceBytes.indexOf(10)));
+        const previous = snapshots.find((name) => name.endsWith(`${id(1)}.jsonl`))!;
+        expect(await readFile(join(f.managed, "sessions/1970/01/01", previous))).toEqual(olderSnapshot);
+        expect(await readFile(path)).toEqual(sourceBytes);
+        expect(codexImportSource(harness.deps, newer)).toMatchObject({ path, accountId: "source-steve" });
+        expect((await listNativeSessions(harness.deps)).map((s) => s.id)).toEqual([id(2)]);
+        const repeated = await reimportCodexThread(harness.deps, host.id, newer);
+        expect(repeated.imported).toHaveLength(1);
+        harness.deps.db.delete(events).where(eq(events.threadId, older)).run();
+        await rm(join(harness.deps.config.dataDir, "session-imports.json"));
+        expect((await listNativeSessions(harness.deps)).map((s) => s.id)).toEqual([id(2)]);
+        await f.write(f.home, 1, "changed-account", [user("Wrong identity")]);
+        await expect(reimportCodexThread(harness.deps, host.id, newer)).rejects.toMatchObject({ status: 404 });
+        expect(threadMessages(harness.deps.db, newer)).toHaveLength(4);
+        await rm(path);
+        await expect(reimportCodexThread(harness.deps, host.id, newer)).rejects.toMatchObject({ status: 404 });
+        await expect(reimportCodexThread(harness.deps, host.id, "missing")).rejects.toMatchObject({ status: 400 });
+        await expect(waitForQueuedCommand(harness, ({ command }) => command.type === "thread.start", 100)).rejects.toThrow();
+      } finally { importing = false; await attaching; }
+    });
+  }, 60_000);
 
   it("keeps a deleted import excluded after normal deletion purges its thread and events", async () => {
     const f = await fixture();

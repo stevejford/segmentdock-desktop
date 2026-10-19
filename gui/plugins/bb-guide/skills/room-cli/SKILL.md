@@ -82,3 +82,7 @@ Use `room-cli --help`, `room-cli GROUP --help`, or `room-cli guide CHAPTER` for 
 - [Theme commands](references/theme-commands.md) and [theming](references/theming.md): appearance.
 
 Resolve IDs before mutation. Prefer JSON for scripts. Confirm actual results and report the ID the user needs. Never claim a queued message has completed.
+
+## Reimporting Codex chats
+
+`room-cli import codex-refresh <thread-id> --json` copies the latest original Codex history into a new idle Local thread. The same action is available in an imported Codex thread's three-dot menu as **Reimport from Codex (new copy)**. The existing SegmentDock chat and original Codex history stay untouched; conversations are not merged. The source account and original session must still match. No model prompt is sent. Normal imports continue excluding previously imported or deleted sources.

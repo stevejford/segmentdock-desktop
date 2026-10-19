@@ -445,3 +445,7 @@ starting a provider request. Use `--self` for the current thread and `--json` fo
 breakdown after turns and compaction when its SDK supports context inspection.
 A later aggregate-only measurement replaces any older breakdown. Other providers
 continue to expose their available totals.
+
+## Reimporting Codex chats
+
+`room-cli import codex-refresh <thread-id> --json` copies the latest original Codex history into a new idle Local thread. The same action is available in an imported Codex thread's three-dot menu as **Reimport from Codex (new copy)**. The existing SegmentDock chat and original Codex history stay untouched; conversations are not merged. The source account and original session must still match. No model prompt is sent. Normal imports continue excluding previously imported or deleted sources.

@@ -8,6 +8,8 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { events, findOrCreateProjectByLocalPathSource, threads, type StoredEventRow } from "@cloudroom/db";
 import { THREAD_IMPORT_OPERATION } from "@cloudroom/domain";
 import type { AppDeps } from "../../types.js";
+import { ApiError } from "../../errors.js";
+import { getThread } from "@cloudroom/db";
 import { createThreadFromRequest } from "../threads/thread-create.js";
 import { fillProjectGitRemote } from "../projects/project-source-setup.js";
 import { requireNonDestroyedHostWithStatus } from "../lib/entity-lookup.js";
@@ -38,8 +40,47 @@ export async function listNativeSessions(deps: AppDeps): Promise<NativeSession[]
 }
 
 export function importNativeSessions(deps: AppDeps, hostId: string, wanted: { harness: SessionHarness; id: string }[]): Promise<SessionImportResult> {
-  running ??= run(deps, hostId, wanted).finally(() => { running = null; });
+  if (running) throw new ApiError(409, "import_busy", "Another import is running. Try again when it finishes.");
+  running = run(deps, hostId, wanted).finally(() => { running = null; });
   return running;
+}
+
+
+export function codexImportSource(deps: AppDeps, threadId: string): { id: string; path: string; accountId: string | null } | null {
+  const thread = getThread(deps.db, threadId);
+  if (!thread || thread.deletedAt || thread.providerId !== "codex") return null;
+  const receipt = deps.db.select({ data: events.data }).from(events).where(and(eq(events.threadId, threadId), eq(events.type, "system/operation"), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all()
+    .map((row) => JSON.parse(row.data).metadata).find((metadata) => typeof metadata?.source?.path === "string");
+  if (!receipt) return null;
+  const id = receipt.source.path.match(/-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i)?.[1] ?? receipt.sourceProviderThreadId;
+  return { id, path: receipt.source.path, accountId: receipt.source.accountId ?? null };
+}
+
+export async function reimportCodexThread(deps: AppDeps, hostId: string, threadId: string): Promise<SessionImportResult> {
+  if (running) throw new ApiError(409, "import_busy", "Another import is running. Try again when it finishes.");
+  const work = (async () => {
+    const source = codexImportSource(deps, threadId);
+    if (!source) throw new ApiError(400, "not_codex_import", "This thread has no recorded Codex import source.");
+    requireNonDestroyedHostWithStatus(deps, hostId);
+    assertUsableHostId(deps, { hostId });
+    await deps.providerRegistry.whenRegistrationsSettled();
+    const session = (await codexSessions()).find((entry) => entry.id === source.id && entry.path === source.path && (entry.source?.accountId ?? null) === source.accountId);
+    if (!session) throw new ApiError(404, "codex_source_missing", "The original Codex chat is unavailable or its account identity changed. Your existing copy was left untouched.");
+    const staged = await stageCodexSession(session, true);
+    const thread = await createImportedThread(deps, hostId, { ...session, title: `${session.title} (reimported)` }, staged.turns, staged.sha256, staged.nativeId);
+    const mapPath = join(deps.config.dataDir, "session-imports.json");
+    const map = existsSync(mapPath) ? JSON.parse(await readFile(mapPath, "utf8")) : {};
+    map[`codex:${session.id}`] = thread.id;
+    const temporary = `${mapPath}.${randomUUID()}.tmp`;
+    await writeFile(temporary, JSON.stringify(map, null, 2), { mode: 0o600 });
+    await rename(temporary, mapPath);
+    const result: SessionImportResult = { imported: [], skipped: [] };
+    if (await waitForStart(deps, thread.id) === "error") result.skipped.push({ harness: "codex", id: session.id, title: session.title, reason: `Copied to ${thread.id}, but it could not be set up. Open it to retry.` });
+    else result.imported.push({ harness: "codex", id: session.id, threadId: thread.id, title: thread.title ?? session.title });
+    return result;
+  })();
+  running = work;
+  try { return await work; } finally { if (running === work) running = null; }
 }
 
 async function run(deps: AppDeps, hostId: string, wanted: { harness: SessionHarness; id: string }[]): Promise<SessionImportResult> {
@@ -79,10 +120,13 @@ async function findSessions(deps: AppDeps): Promise<Found[]> {
   const mapPath = join(deps.config.dataDir, "session-imports.json");
   const map: Record<string, string> = existsSync(mapPath) ? JSON.parse(await readFile(mapPath, "utf8")) : {};
   const known = new Set(deps.db.selectDistinct({ id: events.providerThreadId }).from(events).where(isNotNull(events.providerThreadId)).all().map((row) => row.id));
-  const receipts = new Set(deps.db.select({ provider: threads.providerId, id: sql<string>`json_extract(${events.data}, '$.metadata.sourceProviderThreadId')` })
+  const receipts = new Set(deps.db.select({ provider: threads.providerId, id: sql<string>`json_extract(${events.data}, '$.metadata.sourceProviderThreadId')`, path: sql<string | null>`json_extract(${events.data}, '$.metadata.source.path')` })
     .from(events).innerJoin(threads, eq(threads.id, events.threadId))
     .where(and(eq(events.type, "system/operation"), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all()
-    .map((row) => `${row.provider}:${row.id}`));
+    .flatMap((row) => {
+      const original = row.provider === "codex" ? row.path?.match(/-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i)?.[1] : null;
+      return [`${row.provider}:${row.id}`, ...(original ? [`codex:${original}`] : [])];
+    }));
   const imported = (session: Found) => {
     if (receipts.has(`${session.harness}:${session.id}`)) return true;
     return map[`${session.harness}:${session.id}`] !== undefined;
@@ -136,7 +180,7 @@ function claudeUserText(line: Line): string | null {
   return text && !/^<(command-|local-command)/.test(text) ? text : null;
 }
 
-async function createImportedThread(deps: AppDeps, hostId: string, session: Found, turns: Turn[], sha256?: string) {
+async function createImportedThread(deps: AppDeps, hostId: string, session: Found, turns: Turn[], sha256?: string, nativeId?: string) {
   const history = historyRows(session, turns);
   history.forEach(parseStoredEvent);
   const missing = session.harness === "codex" && !await stat(session.cwd).then((info) => info.isDirectory(), () => false);
@@ -159,7 +203,7 @@ async function createImportedThread(deps: AppDeps, hostId: string, session: Foun
     startedOnBehalfOf: null,
   }, {
     providerInput: [],
-    importedFork: { descriptor: { sourceProviderThreadId: session.id }, history: { kind: "rows", rows: history },
+    importedFork: { descriptor: { sourceProviderThreadId: nativeId ?? session.id }, history: { kind: "rows", rows: history },
       ...(session.source && sha256 ? { source: { ...session.source, path: session.path, cwd: session.cwd, sha256 } } : {}) },
   });
 }

@@ -250,6 +250,8 @@ export interface CloudroomArea {
   /** Native chats on this computer that are not in Cloudroom yet, newest first. */
   nativeSessions(signal?: AbortSignal): Promise<{ sessions: NativeSession[] }>;
   /** Copies chosen chats into idle Local threads by forking their native sessions. Sends no prompts. */
+  codexReimportAvailable(threadId: string, signal?: AbortSignal): Promise<{ available: boolean }>;
+  reimportCodex(threadId: string, hostId: string): Promise<SessionImportResult>;
   importSessions(hostId: string, sessions: { harness: NativeSession["harness"]; id: string }[]): Promise<SessionImportResult>;
   /** Every Local and Cloud thread that can be exported, with when it last changed. */
   exportableChats(signal?: AbortSignal): Promise<{ threads: { target: "local" | "cloud"; updatedAt: number }[] }>;
@@ -356,6 +358,8 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     openCloudFile: (threadId, path) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/threads/${encodeURIComponent(threadId)}/open-file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) })) as Promise<{ path: string }>,
     importBb: (hostId) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/import/bb`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId }) })) as Promise<BbImportResult>,
     nativeSessions: (signal) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/import/sessions`, { signal })) as Promise<{ sessions: NativeSession[] }>,
+    codexReimportAvailable: (threadId, signal) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/import/codex/${encodeURIComponent(threadId)}`, { signal })) as Promise<{ available: boolean }>,
+    reimportCodex: (threadId, hostId) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/import/codex/${encodeURIComponent(threadId)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId }) })) as Promise<SessionImportResult>,
     importSessions: (hostId, sessions) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/import/sessions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId, sessions }) })) as Promise<SessionImportResult>,
     exportableChats: (signal) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/export`, { signal })) as Promise<{ threads: { target: "local" | "cloud"; updatedAt: number }[] }>,
     exportChats: (input) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/export`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) })) as Promise<{ folder: string; count: number }>,

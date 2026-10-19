@@ -1,6 +1,7 @@
 import { constants, createWriteStream } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { link, lstat, mkdir, open, readdir, realpath, rm, statfs } from "node:fs/promises";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
@@ -156,8 +157,9 @@ async function fingerprint(path: string): Promise<string> {
   } finally { await file.close(); }
 }
 
-export async function stageCodexSession(session: Found): Promise<{ path: string; sha256: string; turns: Turn[] }> {
+export async function stageCodexSession(session: Found, snapshot = false): Promise<{ path: string; sha256: string; turns: Turn[]; nativeId: string }> {
   if (!ID.test(session.id)) throw new Error("This Codex chat has an invalid session ID.");
+  const nativeId = snapshot ? randomUUID() : session.id;
   const file = await open(session.path, constants.O_RDONLY | constants.O_NOFOLLOW);
   let temp: string | null = null;
   try {
@@ -179,26 +181,45 @@ export async function stageCodexSession(session: Found): Promise<{ path: string;
     let captured = 0;
     const input = file.createReadStream({ autoClose: false, start: 0, end: Math.max(0, before.size - 1) });
     input.on("data", (chunk) => { captured += Buffer.byteLength(chunk); hash.update(chunk); });
-    await pipeline(input, createWriteStream(temp, { flags: "wx", mode: 0o600 }));
+    const output = createWriteStream(temp, { flags: "wx", mode: 0o600 });
+    if (snapshot) {
+      let header = Buffer.alloc(0);
+      let rewritten = false;
+      const rewrite = new Transform({ transform(chunk: Buffer, _encoding, done) {
+        if (rewritten) { done(null, chunk); return; }
+        header = Buffer.concat([header, chunk]);
+        const end = header.indexOf(10);
+        if (end < 0) { done(header.length > 1024 * 1024 ? new Error("Codex session header is too large.") : undefined); return; }
+        try {
+          const row = JSON.parse(header.subarray(0, end).toString("utf8"));
+          if (row.type !== "session_meta" || row.payload?.id !== session.id) throw new Error("Codex source identity changed.");
+          row.payload.id = nativeId;
+          this.push(JSON.stringify(row) + "\n");
+          this.push(header.subarray(end + 1));
+          header = Buffer.alloc(0); rewritten = true; done();
+        } catch (error) { done(error as Error); }
+      }, flush(done) { done(rewritten ? undefined : new Error("Codex session header is incomplete.")); } });
+      await pipeline(input, rewrite, output);
+    } else await pipeline(input, output);
     const after = await file.stat();
     const current = await lstat(session.path);
     if (captured !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || current.ino !== before.ino || current.dev !== before.dev || current.isSymbolicLink()) throw new Error("This Codex chat changed during import. Try again when it is idle.");
     const meta = metadata(await headLines(temp, 1024 * 1024));
-    if (meta?.id !== session.id || (session.source?.accountId ?? null) !== (meta.creator_account_id ?? null)) throw new Error("This Codex chat's source identity changed. Refresh the import list.");
+    if (meta?.id !== nativeId || (session.source?.accountId ?? null) !== (meta.creator_account_id ?? null)) throw new Error("This Codex chat's source identity changed. Refresh the import list.");
     const sha256 = hash.digest("hex");
     const turns = await codexTurns(temp);
     if (!turns.length) throw new Error("This Codex chat has no messages to bring over.");
     const sourcePath = await realpath(session.path);
-    if (inside(actualHome, sourcePath)) return { path: sourcePath, sha256, turns };
-    const path = join(directory, `rollout-${STAGED_DATE}-${session.id}.jsonl`);
-    const same = [...await rollouts(join(actualHome, "sessions")), ...await rollouts(join(actualHome, "archived_sessions"))].filter((entry) => basename(entry).endsWith(`-${session.id}.jsonl`));
+    if (!snapshot && inside(actualHome, sourcePath)) return { path: sourcePath, sha256, turns, nativeId };
+    const path = join(directory, `rollout-${STAGED_DATE}-${nativeId}.jsonl`);
+    const same = [...await rollouts(join(actualHome, "sessions")), ...await rollouts(join(actualHome, "archived_sessions"))].filter((entry) => basename(entry).endsWith(`-${nativeId}.jsonl`));
     for (const existing of same) {
       if (await fingerprint(existing) !== sha256) throw new Error("A different copy of this Codex session already exists in this app. Its native history was left unchanged.");
     }
-    if (same.length) return { path: same[0]!, sha256, turns };
+    if (same.length) return { path: same[0]!, sha256, turns, nativeId };
     const durable = await open(temp, "r");
     try { await durable.sync(); } finally { await durable.close(); }
     await link(temp, path);
-    return { path, sha256, turns };
+    return { path, sha256, turns, nativeId };
   } finally { await file.close(); if (temp) await rm(temp, { force: true }); }
 }
