@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { findCliExecutable } from "@cloudroom/process-utils";
+import { macOmpLogin } from "./omp-login.js";
 import { macCursorLogin, macOpencodeLogin } from "./sandboxes.js";
 
 const read = (path: string) => readFile(path, "utf8").catch(() => "");
@@ -15,6 +16,7 @@ const setsSecret = (text: string) => /^[ \t]*(export[ \t]+)?[\w.-]*(key|token|se
 
 const AGENTS: [id: string, cli: string, signedIn: () => Promise<boolean>][] = [
   ["pi", "pi", async () => hasSecret(parse(await read(join(dir("PI_CODING_AGENT_DIR", ".pi/agent"), "auth.json"))))],
+  ["acp-omp", "omp", async () => (await macOmpLogin()) !== null],
   ["acp-opencode", "opencode", async () => hasSecret(parse(await macOpencodeLogin()))],
   ["acp-cursor", "cursor-agent", async () => Boolean(process.env.CURSOR_API_KEY) || (await macCursorLogin()) !== null],
   ["acp-hermes-agent", "hermes", async () => hasSecret(parse(await read(join(dir("HERMES_HOME", ".hermes"), "auth.json")))) || setsSecret(await read(join(dir("HERMES_HOME", ".hermes"), ".env")))],

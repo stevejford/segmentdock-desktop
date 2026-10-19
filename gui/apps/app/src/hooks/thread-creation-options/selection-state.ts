@@ -1,4 +1,4 @@
-import type { PermissionMode, ReasoningLevel, ServiceTier } from "@cloudroom/domain";
+import type { AvailableModel, PermissionMode, ReasoningLevel, ServiceTier } from "@cloudroom/domain";
 import type {
   CreateExecutionInputSources,
   ExecutionInputFieldSource,
@@ -30,6 +30,7 @@ export type ScopedExecutionInputSources =
 
 export interface UsePromptModelReasoningOptions {
   enabled?: boolean;
+  modelCatalog?: { providerId: string; models: AvailableModel[] | null };
   environmentId?: string;
   environmentHostId?: string;
   scope?: ThreadCreationOptionsScope;

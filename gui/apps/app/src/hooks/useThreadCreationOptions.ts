@@ -79,6 +79,7 @@ import {
 export { formatModelLabel, resolvePermissionModeSelection };
 
 const EMPTY_PROVIDERS: ProviderInfo[] = [];
+const EMPTY_MODELS: AvailableModel[] = [];
 const EMPTY_COMPOSER_ACTIONS: ProviderComposerAction[] = [];
 
 const DEFAULT_SUPPORTED_PERMISSION_MODES: readonly PermissionMode[] = ["full"];
@@ -222,6 +223,7 @@ export function useThreadCreationOptions(
 ): UseThreadCreationOptionsResult<ScopedExecutionInputSources> {
   const {
     enabled = true,
+    modelCatalog,
     environmentId,
     environmentHostId,
     initialEnvironmentSelectionValue,
@@ -388,26 +390,6 @@ export function useThreadCreationOptions(
   const hostsQuery = useHosts();
   const systemConfig = useSystemConfig();
   const providers = executionOptionsQuery.data?.providers ?? EMPTY_PROVIDERS;
-  const isLoadingModels =
-    executionOptionsQueryEnabled &&
-    (executionOptionsQuery.isLoading ||
-      (executionOptionsQuery.isPlaceholderData &&
-        (executionOptionsQuery.data?.models.length ?? 0) === 0));
-  const modelLoadError =
-    executionOptionsQuery.data?.modelLoadError ?? NO_MODEL_LOAD_ERROR;
-  const modelLoadFailed =
-    executionOptionsQuery.isError || modelLoadError !== null;
-  const modelCatalogIsVerified =
-    executionOptionsQuery.data !== undefined &&
-    !executionOptionsQuery.isPlaceholderData &&
-    !executionOptionsQuery.isError &&
-    modelLoadError === null;
-  const permissionModeIsVerified =
-    executionOptionsQuery.data !== undefined &&
-    !executionOptionsQuery.isPlaceholderData &&
-    !executionOptionsQuery.isError;
-  const hasMultipleProviders = providers.length >= 2;
-
   const effectiveProviderId = useMemo(() => {
     if (
       rawSelectedProviderId &&
@@ -417,6 +399,28 @@ export function useThreadCreationOptions(
     }
     return providers[0]?.id ?? "";
   }, [providers, rawSelectedProviderId]);
+  const externalCatalog = modelCatalog?.providerId === effectiveProviderId ? modelCatalog : undefined;
+  const catalogModels = externalCatalog ? externalCatalog.models ?? EMPTY_MODELS : executionOptionsQuery.data?.models ?? EMPTY_MODELS;
+  const selectedOnlyModels = externalCatalog ? EMPTY_MODELS : executionOptionsQuery.data?.selectedOnlyModels ?? EMPTY_MODELS;
+  const isLoadingModels = externalCatalog
+    ? externalCatalog.models === null
+    : executionOptionsQueryEnabled &&
+      (executionOptionsQuery.isLoading ||
+        (executionOptionsQuery.isPlaceholderData &&
+          (executionOptionsQuery.data?.models.length ?? 0) === 0));
+  const modelLoadError = externalCatalog ? NO_MODEL_LOAD_ERROR : executionOptionsQuery.data?.modelLoadError ?? NO_MODEL_LOAD_ERROR;
+  const modelLoadFailed = externalCatalog ? false : executionOptionsQuery.isError || modelLoadError !== null;
+  const modelCatalogIsVerified = externalCatalog
+    ? externalCatalog.models !== null
+    : executionOptionsQuery.data !== undefined &&
+      !executionOptionsQuery.isPlaceholderData &&
+      !executionOptionsQuery.isError &&
+      modelLoadError === null;
+  const permissionModeIsVerified =
+    executionOptionsQuery.data !== undefined &&
+    !executionOptionsQuery.isPlaceholderData &&
+    !executionOptionsQuery.isError;
+  const hasMultipleProviders = providers.length >= 2;
 
   const { setValue: setStoredSelectedModel, value: storedSelectedModel } =
     usePromptBoxModelPreference(effectiveProviderId);
@@ -549,9 +553,8 @@ export function useThreadCreationOptions(
   } = useMemo(
     () =>
       resolveModelCatalogSelection({
-        models: executionOptionsQuery.data?.models ?? [],
-        selectedOnlyModels:
-          executionOptionsQuery.data?.selectedOnlyModels ?? [],
+        models: catalogModels,
+        selectedOnlyModels,
         selectedModel: rawSelectedModel,
         preferredReasoningLevel,
         provider: selectedProviderInfo,
@@ -559,8 +562,8 @@ export function useThreadCreationOptions(
         formatModelLabel,
       }),
     [
-      executionOptionsQuery.data?.models,
-      executionOptionsQuery.data?.selectedOnlyModels,
+      catalogModels,
+      selectedOnlyModels,
       modelCatalogIsVerified,
       preferredReasoningLevel,
       rawSelectedModel,
@@ -798,10 +801,10 @@ export function useThreadCreationOptions(
     (value: string) => {
       touchedThreadFieldsRef.current.add("selectedModel");
       const nextModel =
-        executionOptionsQuery.data?.models.find(
+        catalogModels.find(
           (model) => model.model === value,
         ) ??
-        executionOptionsQuery.data?.selectedOnlyModels.find(
+        selectedOnlyModels.find(
           (model) => model.model === value,
         );
       const nextReasoningLevel = resolveModelReasoningLevel(
@@ -835,8 +838,8 @@ export function useThreadCreationOptions(
     },
     [
       effectiveProviderId,
-      executionOptionsQuery.data?.models,
-      executionOptionsQuery.data?.selectedOnlyModels,
+      catalogModels,
+      selectedOnlyModels,
       reasoningLevel,
       rawServiceTier,
       setStoredProviderModelReasoning,

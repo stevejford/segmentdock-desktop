@@ -53,7 +53,10 @@ Spawning:
     --source-thread <id>           Source thread for a fork
     --source-seq-end <seq>         Fork after the source turn containing this event sequence
 
-  Cloud requires --provider codex or pi and --model. It uses the project's
+  Cloud requires a supported --provider and --model. For omp, use
+  --provider acp-omp and the exact provider/model selector from Cloud status;
+  its connected Core must advertise the omp harness and model catalog.
+  A Local omp model list does not establish Cloud availability. It uses the project's
   cloud folder and full permissions. Sends queue in the core. Stop pauses the
   queue; sending its first queued message explicitly resumes it. Inspect
   room-cli cloud status --json for core/harness support for steering,

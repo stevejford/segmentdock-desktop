@@ -3,6 +3,7 @@ import {
   useCloudroomConnection,
   cloudHarness,
   cloudCatalogKnown,
+  cloudOmpCatalog,
   cloudHarnessNames,
   cloudReasoningLevels,
   cloudServiceTierSupported,
@@ -772,7 +773,9 @@ export function NewThreadComposer({
       seed?.model === undefined ||
       seed?.reasoningLevel === undefined ||
       seed?.permissionMode === undefined);
+  const ompCloudCatalog = useMemo(() => !cloudLocked && storedExecutionTarget === "cloud" ? cloudOmpCatalog(cloudConnection.data) : undefined, [cloudLocked, storedExecutionTarget, cloudConnection.data]);
   const creationOptions = useThreadCreationOptions({
+    modelCatalog: ompCloudCatalog,
     scope: selectionScope,
     preferenceProjectId: projectId,
     resetKey: `${projectId}\0${seedSignature}`,
@@ -1546,6 +1549,8 @@ export function NewThreadComposer({
   // Shown as a banner too, so an unavailable agent is never a silent greyed-out button.
   const cloudBlockedReason = executionTarget === "cloud" && selectedProviderId === "acp-cursor"
     ? "Cursor isn't available in Cloud. Use Codex or Claude Code."
+    : executionTarget === "cloud" && selectedProviderId === "acp-omp" && !ompCloudCatalog?.models?.some(item => item.model === selectedThreadModel)
+      ? "Cloud omp models are not available yet. Wait for the Cloud catalog or use Local."
     : !cloudKnown || cloudHarness(cloudConnection.data, selectedProviderId)
     ? null
     : selectedProviderId === "claude-code"

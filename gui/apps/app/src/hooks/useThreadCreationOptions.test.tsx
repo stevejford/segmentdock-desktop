@@ -1343,3 +1343,33 @@ describe("useThreadCreationOptions", () => {
     });
   });
 });
+
+it.each(["acp-omp", undefined])("uses the Cloud OMP catalog with provider choice %s while preserving Local", async initialProviderId => {
+  const local = executionOptionsResponse();
+  local.providers = [makeProviderInfo({ id: "acp-omp", displayName: "omp" })];
+  vi.mocked(sdk.system.executionOptions).mockResolvedValue(local);
+  const remote = { ...local.models[0]!, id: "remote", model: "provider/cloud-only", displayName: "Cloud only", supportedReasoningEfforts: [{ reasoningEffort: "high" as const, description: "" }], defaultReasoningEffort: "high" as const };
+  const catalog = { providerId: "acp-omp", models: [remote] };
+  const { result, rerender } = renderHook(({ cloud }) => useThreadCreationOptions({ scope: "component-local", initialProviderId, initialModel: "global-model", modelCatalog: cloud ? catalog : undefined }), { wrapper: createQueryClientTestHarness().wrapper, initialProps: { cloud: true } });
+  await waitFor(() => expect(result.current.selectedProviderId).toBe("acp-omp"));
+  expect(result.current.modelOptions.map(item => item.value)).toEqual(["provider/cloud-only"]);
+  expect(result.current.activeModel?.model).toBe("provider/cloud-only");
+  expect(result.current.reasoningLevel).toBe("high");
+  rerender({ cloud: false });
+  await waitFor(() => expect(result.current.activeModel?.model).toBe("global-model"));
+  expect(result.current.modelOptions.map(item => item.value)).toContain("project-model");
+});
+
+it("does not borrow Local OMP models while Cloud discovery is unavailable or empty", async () => {
+  const local = executionOptionsResponse();
+  local.providers = [makeProviderInfo({ id: "acp-omp", displayName: "omp" })];
+  vi.mocked(sdk.system.executionOptions).mockResolvedValue(local);
+  const { result, rerender } = renderHook(({ ready }) => useThreadCreationOptions({ scope: "component-local", initialProviderId: "acp-omp", initialModel: "global-model", modelCatalog: { providerId: "acp-omp", models: ready ? [] : null } }), { wrapper: createQueryClientTestHarness().wrapper, initialProps: { ready: false } });
+  await waitFor(() => expect(result.current.selectedProviderId).toBe("acp-omp"));
+  expect(result.current.modelOptions).toEqual([]);
+  expect(result.current.moreModelOptions).toEqual([]);
+  expect(result.current.isLoadingModels).toBe(true);
+  rerender({ ready: true });
+  expect(result.current.modelOptions).toEqual([]);
+  expect(result.current.isLoadingModels).toBe(false);
+});

@@ -232,7 +232,7 @@ function coreModel(harness: CloudProvider, model: string, capabilities: z.infer<
 
 function validateReasoning(harness: string, model: string, reasoning: string, capabilities: z.infer<typeof capabilitiesSchema>): void {
   const profile = harnessProfile(capabilities, harness);
-  if (profile?.models === null) throw new ApiError(503, "model_catalog_unavailable", "Cloud model discovery is unavailable. Try again when the cloud harness is ready.");
+  if (profile?.models === null || (harness === "acp-omp" && profile?.models === undefined)) throw new ApiError(503, "model_catalog_unavailable", "Cloud model discovery is unavailable. Try again when the cloud harness is ready.");
   // Claude runs exact models its catalog omits, such as claude-opus-5-5[1m]; core allows any VM level (ADR 0133).
   const anyLevel = harness === "claude-code" ? [...new Set(profile?.models?.flatMap((item) => item.reasoning_levels))] : undefined;
   const levels = profile?.models ? (profile.models.find((item) => item.model === model)?.reasoning_levels ?? anyLevel) : profile?.reasoning_levels;
@@ -1131,7 +1131,7 @@ class CloudroomService {
     const project = getProject(this.deps.db, request.projectId);
     if (!project) throw new ApiError(404, "project_not_found", "Project not found");
     if (!isCloudProvider(request.providerId) || request.originKind || request.sourceThreadId || request.sendAt || request.pluginSubmission || (request.environment.type !== "project-default" && !codeFrom))
-      throw new ApiError(400, "cloudroom_unsupported", "Cloud supports new Codex, Pi, fx, opencode, Hermes Agent, Devin and Claude Code threads in a cloud folder. Forks, scheduling and native machine targets are not supported.");
+      throw new ApiError(400, "cloudroom_unsupported", "Cloud supports new Codex, Pi, fx, opencode, Hermes Agent, Devin, omp and Claude Code threads in a cloud folder. Forks, scheduling and native machine targets are not supported.");
     if (request.providerId === "acp-cursor") throw new ApiError(400, "cloudroom_unsupported", "Cursor isn't available in Cloud. Use Codex or Claude Code.");
     if (request.permissionMode && request.permissionMode !== "full") throw new ApiError(400, "cloudroom_unsupported", "Cloud uses the full permission mode; restricted modes are not supported.");
     if (request.startedOnBehalfOf || request.sourceSeqEnd !== undefined) throw new ApiError(400, "cloudroom_unsupported", "Cloud continuation and delegated starts are not enabled.");
@@ -1146,6 +1146,7 @@ class CloudroomService {
       }
     }
     const profile = capabilities ? harnessProfile(capabilities, request.providerId) : null;
+    if (request.providerId === "acp-omp" && (!capabilities || !profile)) throw new ApiError(503, "cloudroom_harness", "Cloud omp is not available yet. Wait for the Cloud catalog or use Local.");
     if (capabilities && request.serviceTier === "fast" && !profile?.service_tier) throw new ApiError(400, "cloudroom_unsupported", "Cloud fast service tier is not enabled");
     const payload = promptPayload(request.input, request.providerId, capabilities?.attachments === false ? false : profile?.attachments ?? true);
     const model = request.model;
@@ -1169,7 +1170,7 @@ class CloudroomService {
     }
     const remoteModel = capabilities ? coreModel(request.providerId, model, capabilities) : null;
     // A sleeping sandbox's saved catalog may predate a login (say, Cursor's key); its Core checks the model at start.
-    if (capabilities && remoteModel && !(sandbox && profile?.models === null)) validateReasoning(request.providerId, remoteModel.model, reasoning, capabilities);
+    if (capabilities && remoteModel && !(sandbox && profile?.models === null && request.providerId !== "acp-omp")) validateReasoning(request.providerId, remoteModel.model, reasoning, capabilities);
     const workspace = project.id === PERSONAL_PROJECT_ID ? { workspace: ROOT_WORKSPACE } : { workspace: workspaceId(project.id), workspace_name: workspaceName(project.name) };
     const providerId = request.providerId;
     const projectNote = project.id === PERSONAL_PROJECT_ID ? undefined : await localProjectNote(this.deps, project.id);
@@ -2032,7 +2033,8 @@ class CloudroomService {
       }
       const sandbox = sandboxThread(saved.coreUrl);
       const known = sandbox ? await this.savedCapabilities() : null;
-      const cached = known && harnessProfile(known, getThread(this.deps.db, threadId)?.providerId ?? "") ? known : null;
+      const providerId = getThread(this.deps.db, threadId)?.providerId;
+      const cached = providerId !== "acp-omp" && known && harnessProfile(known, providerId ?? "") ? known : null;
       const capabilities = cached ?? await this.capabilities(client);
       if (epoch !== this.epoch) return;
       if (!cached) await this.rememberCapabilities(capabilities, Boolean(sandbox));
@@ -2043,6 +2045,7 @@ class CloudroomService {
         if (!isCloudProvider(harness)) throw new ApiError(409, "cloudroom_harness", "Unsupported cloud harness; native execution is blocked.");
         this.progress(threadId, [cloudStep(Boolean(sandbox), "completed"), { key: "agent", text: `Starting ${HARNESS_NAMES[harness]}`, status: "started" }]);
         const { model, provider } = coreModel(harness, saved.model, capabilities);
+        if (harness === "acp-omp") validateReasoning(harness, model, saved.reasoning, capabilities);
         const initial = command(this.deps.db, `first_${threadId}`);
         const options = initial ? z.object({ workspace: z.string().optional(), workspace_name: z.string().optional(), provider: z.string().optional(), command_guard_enabled: z.boolean().optional(), strip_ai_co_authors: z.boolean().optional(), system_prompt: z.string().optional() }).parse(JSON.parse(initial.input)) : {};
         if (!capabilities.command_guard) delete options.command_guard_enabled;

@@ -1499,3 +1499,14 @@ or with `bb settings general telemetryEnabled false`. The saved server-wide pref
 takes effect immediately and persists across restarts. SDK callers can use
 `system.updateGeneralSettings` with `telemetryEnabled`. `BB_TELEMETRY=false`
 always disables telemetry, even when the saved preference is enabled.
+
+
+## omp in Cloud
+
+Choose omp with Cloud, or use `room-cli thread spawn --machine cloud --provider acp-omp --model PROVIDER/MODEL` with the normal project and prompt arguments. The connected Core must advertise `omp` and its current model catalog. Cloud uses that catalog; it does not borrow models or reasoning levels from Local. Existing Cloud ACP sessions keep their launch reasoning setting.
+
+When copying workstation logins is enabled, the desktop reads only enabled OMP credential rows from the selected profile's `agent.db`, plus optional `config.yml` (or `config.yaml`) and `models.yml`. Profile selection follows OMP 18.5: `OMP_PROFILE`, then `PI_PROFILE`; named profiles take precedence over `PI_CODING_AGENT_DIR`. `PI_CONFIG_DIR` and an existing `XDG_DATA_HOME/omp[/profiles/NAME]` data directory are respected. No session/history database is copied. Empty or disabled-only credentials do not report a connected account.
+
+The additive `omp` login is a version-1 JSON export containing at most 128 enabled source rows and 64 KiB total. Native Cloud provisioning assigns destination credential IDs and preserves credentials refreshed or changed natively. Older websites/Core images need the matching OMP provisioning release. This change does not add a live OAuth refresh publisher, environment-only API-key export, custom executable upload, or automatic OMP CLI upgrades.
+
+OMP discovers the existing shared `.agents/skills` root. Profile-only OMP skill roots are not added to the four-root Cloud skills archive by this change.

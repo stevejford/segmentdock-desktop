@@ -1,6 +1,6 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { cloudQuotaRecoverySchema, deriveProjectNameFromPath, reasoningLevelSchema, serviceTierSchema, type ReasoningLevel, type Thread } from "@cloudroom/domain";
+import { cloudQuotaRecoverySchema, deriveProjectNameFromPath, reasoningLevelSchema, serviceTierSchema, type AvailableModel, type ReasoningLevel, type Thread } from "@cloudroom/domain";
 import type { MacAccessLevel, NativeSession, RepoSuggestion } from "@cloudroom/sdk/browser";
 import type { ProjectSelectorSuggestions } from "@/components/pickers/ProjectSelector";
 import { usePathPickerHost } from "@/hooks/useLocalPathPicker";
@@ -46,14 +46,30 @@ export const cloudroomStatusSchema = z.object({
   })).nullable().default([]),
 });
 
-const CORE_HARNESS_IDS: Record<string, string> = { "acp-cursor": "cursor", "acp-fx": "fx", "acp-opencode": "opencode", "acp-hermes-agent": "hermes", "acp-devin": "devin" };
+const CORE_HARNESS_IDS: Record<string, string> = { "acp-cursor": "cursor", "acp-fx": "fx", "acp-opencode": "opencode", "acp-hermes-agent": "hermes", "acp-devin": "devin", "acp-omp": "omp" };
 
 export function cloudHarness(status: z.infer<typeof cloudroomStatusSchema> | undefined, harness: string | undefined) {
   const id = harness === undefined ? undefined : (CORE_HARNESS_IDS[harness] ?? harness);
   return status?.harnesses?.find((item) => item.id === id);
 }
 
-const CLOUD_HARNESS_IDS = new Set(["claude-code", "codex", "pi", "fx", "opencode", "hermes", "devin"]);
+export function cloudOmpCatalog(status: z.infer<typeof cloudroomStatusSchema> | undefined): { providerId: string; models: AvailableModel[] | null } {
+  const offered = status?.ready ? cloudHarness(status, "acp-omp")?.models : undefined;
+  return { providerId: "acp-omp", models: offered == null ? null : offered.map((item, index) => {
+    const levels = item.reasoning_levels.flatMap(level => {
+      const parsed = reasoningLevelSchema.safeParse(level);
+      return parsed.success ? [parsed.data] : [];
+    });
+    return {
+      id: item.model, model: item.model, displayName: item.model, description: "",
+      supportedReasoningEfforts: levels.map(reasoningEffort => ({ reasoningEffort, description: "" })),
+      defaultReasoningEffort: levels.includes("medium") ? "medium" : levels[0] ?? "none",
+      isDefault: index === 0,
+    };
+  }) };
+}
+
+const CLOUD_HARNESS_IDS = new Set(["claude-code", "codex", "pi", "fx", "opencode", "hermes", "devin", "omp"]);
 export function cloudCanRunHarness(harness: string): boolean {
   return CLOUD_HARNESS_IDS.has(CORE_HARNESS_IDS[harness] ?? harness);
 }
@@ -63,7 +79,7 @@ export function cloudCatalogKnown(status: z.infer<typeof cloudroomStatusSchema> 
   return status?.ready === true && status.harnesses !== null;
 }
 
-const HARNESS_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi", cursor: "Cursor", fx: "fx", opencode: "opencode", hermes: "Hermes Agent", devin: "Devin" };
+const HARNESS_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi", cursor: "Cursor", fx: "fx", opencode: "opencode", hermes: "Hermes Agent", devin: "Devin", omp: "omp" };
 export function cloudHarnessNames(status: z.infer<typeof cloudroomStatusSchema> | undefined): string {
   // Cursor stays off in Cloud (ADR 0161), even where a sandbox still has it.
   return (status?.harnesses ?? []).filter((item) => item.id !== "cursor").map((item) => HARNESS_NAMES[item.id] ?? item.id).join(", ") || "none";

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
-import { cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace, useCloudroomThread } from "./cloudroom-queries";
+import { cloudOmpCatalog, cloudCanRunHarness, cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace, useCloudroomThread } from "./cloudroom-queries";
 
 vi.mock("@/lib/sdk", () => ({ sdk: { cloudroom: { threadWorkspace: vi.fn() } } }));
 const clients: QueryClient[] = [];
@@ -67,4 +67,18 @@ it("reads quota metadata additively while retaining the original model and usabl
   await act(() => hook.result.current.refetch());
   await waitFor(() => expect(hook.result.current.data).toMatchObject({ ...legacy, quotaRecovery: null }));
   expect(hook.result.current.isError).toBe(false);
+});
+
+it("keeps OMP selectors exact and treats missing or null Cloud discovery as unavailable", () => {
+  const base = { ready: true, projectId: null, repository: "/code", model: null, error: null };
+  const status = cloudroomStatusSchema.parse({ ...base, harnesses: [{ id: "omp", reasoning_levels: ["high"], models: [{ model: "provider/model", reasoning_levels: ["none", "high"] }] }] });
+  expect(cloudCanRunHarness("acp-omp")).toBe(true);
+  expect(cloudCanRunHarness("acp-grok")).toBe(false);
+  expect(cloudOmpCatalog(status).models).toMatchObject([{ model: "provider/model", supportedReasoningEfforts: [{ reasoningEffort: "none" }, { reasoningEffort: "high" }] }]);
+  expect(cloudReasoningLevels(status, "acp-omp", "provider/model")).toEqual(["none", "high"]);
+  expect(cloudReasoningLevels(status, "acp-omp", "model")).toEqual([]);
+  for (const harnesses of [[], null, [{ id: "omp", reasoning_levels: ["high"], models: null }]]) {
+    expect(cloudOmpCatalog(cloudroomStatusSchema.parse({ ...base, harnesses })).models).toBeNull();
+  }
+  expect(cloudOmpCatalog(cloudroomStatusSchema.parse({ ...base, harnesses: [{ id: "omp", reasoning_levels: [], models: [] }] })).models).toEqual([]);
 });

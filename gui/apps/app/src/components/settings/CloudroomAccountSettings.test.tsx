@@ -44,3 +44,15 @@ it("shows identity/offline status and signs out locally without a machine creati
   await waitFor(() => expect(sdk.cloudroom.logout).toHaveBeenCalledOnce());
   await screen.findByText("Not signed in to Cloudroom");
 });
+
+it("labels workstation access accurately without changing the saved Full selection", async () => {
+  vi.mocked(sdk.projects.list).mockResolvedValue([]);
+  vi.mocked(sdk.cloudroom.status).mockResolvedValue({ ...signedOut, account: { id: "account", email: "member@example.invalid" }, macAccess: true, macAccessLevel: "full" } as never);
+  mount();
+  expect(await screen.findByRole("button", { name: "Workstation access: Full" })).toBeDefined();
+  expect(screen.getByText("Run commands on this computer as your user.")).toBeDefined();
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Workstation access: Full" }), { button: 0 });
+  expect((await screen.findByRole("menuitemradio", { name: /Full.*Run commands/ })).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByText("Read files and logs without changes.")).toBeDefined();
+  expect(screen.getByText("Changes need your approval.")).toBeDefined();
+});
