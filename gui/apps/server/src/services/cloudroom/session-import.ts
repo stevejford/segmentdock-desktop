@@ -6,7 +6,8 @@ import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { events, findOrCreateProjectByLocalPathSource, threads, type StoredEventRow } from "@cloudroom/db";
-import { THREAD_IMPORT_OPERATION } from "@cloudroom/domain";
+import { importMessageAttachments, type NativeAttachment } from "./session-import-attachments.js";
+import { THREAD_IMPORT_OPERATION, type PromptInput } from "@cloudroom/domain";
 import type { AppDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { getThread } from "@cloudroom/db";
@@ -28,7 +29,7 @@ export interface SessionImportResult {
 }
 
 export interface Found extends NativeSession { path: string }
-export interface Turn { at: number; text: string; model: string; replies: { at: number; text: string }[] }
+export interface Turn { at: number; text: string; model: string; attachments?: NativeAttachment[]; input?: PromptInput[]; replies: { at: number; text: string }[] }
 export type Line = Record<string, any>;
 
 const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -81,6 +82,42 @@ export async function reimportCodexThread(deps: AppDeps, hostId: string, threadI
   })();
   running = work;
   try { return await work; } finally { if (running === work) running = null; }
+}
+
+export async function restoreCodexAttachments(deps: AppDeps, threadId: string) {
+  if (!codexImportSource(deps, threadId)) throw new ApiError(400, "not_codex_import", "This thread has no recorded Codex import source.");
+  const thread = getThread(deps.db, threadId)!;
+  const receipt = deps.db.select({ sequence: events.sequence }).from(events).where(and(eq(events.threadId, threadId), eq(events.type, "system/operation"), sql`json_extract(${events.data}, '$.operation') = ${THREAD_IMPORT_OPERATION}`)).all();
+  const boundary = Math.min(...receipt.map((row) => row.sequence));
+  const rows = deps.db.select().from(events).where(and(eq(events.threadId, threadId), eq(events.type, "client/turn/requested"), sql`${events.sequence} < ${boundary}`)).all();
+  const updates: { id: string; before: string; after: string }[] = [];
+  let restored = 0;
+  const unavailable = new Set<string>();
+  for (const row of rows) {
+    const payload = JSON.parse(row.data);
+    const text = payload.input?.filter((part: PromptInput) => part.type === "text").map((part: { text: string }) => part.text).join("\n") ?? "";
+    const copied = await importMessageAttachments(deps.config.dataDir, thread.projectId, text, [], payload.input);
+    const additions = copied.input.filter((part) => !payload.input.some((existing: PromptInput) => "path" in existing && "path" in part && existing.path === part.path));
+    for (const name of copied.unavailable) unavailable.add(name);
+    const note = copied.unavailable.length ? `Unavailable attachments: ${copied.unavailable.join(", ")}` : "";
+    if (!additions.length && (!note || text.includes(note))) continue;
+    payload.input.push(...additions);
+    if (note && !text.includes(note)) payload.input.push({ type: "text", text: note, mentions: [] });
+    const after = JSON.stringify(payload);
+    parseStoredEvent({ ...row, data: after });
+    updates.push({ id: row.id, before: row.data, after });
+    restored += additions.length;
+  }
+  deps.db.transaction(() => {
+    const current = getThread(deps.db, threadId);
+    if (!current || current.deletedAt) throw new ApiError(409, "thread_changed", "The thread was deleted during attachment recovery.");
+    for (const update of updates) {
+      const changed = deps.db.update(events).set({ data: update.after }).where(and(eq(events.id, update.id), eq(events.data, update.before))).run();
+      if (changed.changes !== 1) throw new ApiError(409, "thread_changed", "The thread changed during attachment recovery. Retry the recovery.");
+    }
+  });
+  if (updates.length) deps.hub.notifyThread(threadId, ["history-rewritten"]);
+  return { restored, unavailable: [...unavailable], updatedMessages: updates.length };
 }
 
 async function run(deps: AppDeps, hostId: string, wanted: { harness: SessionHarness; id: string }[]): Promise<SessionImportResult> {
@@ -181,8 +218,6 @@ function claudeUserText(line: Line): string | null {
 }
 
 async function createImportedThread(deps: AppDeps, hostId: string, session: Found, turns: Turn[], sha256?: string, nativeId?: string) {
-  const history = historyRows(session, turns);
-  history.forEach(parseStoredEvent);
   const missing = session.harness === "codex" && !await stat(session.cwd).then((info) => info.isDirectory(), () => false);
   const cwd = missing ? join(deps.config.dataDir, "imported-codex-chats") : session.cwd;
   if (missing) await mkdir(cwd, { recursive: true, mode: 0o700 });
@@ -190,6 +225,13 @@ async function createImportedThread(deps: AppDeps, hostId: string, session: Foun
     name: missing ? "Imported Codex chats" : basename(cwd) || cwd,
     source: { type: "local_path", hostId, path: cwd },
   });
+  for (const turn of turns) {
+    const copied = await importMessageAttachments(deps.config.dataDir, project.id, turn.text, turn.attachments);
+    const note = copied.unavailable.length ? `\n\nUnavailable attachments: ${copied.unavailable.join(", ")}` : "";
+    turn.input = [{ type: "text", text: turn.text + note, mentions: [] }, ...copied.input];
+  }
+  const history = historyRows(session, turns);
+  history.forEach(parseStoredEvent);
   await fillProjectGitRemote(deps, project, { hostId, path: cwd });
   if (isMoreHarness(session.harness)) return createMoreThread(deps, { hostId, projectId: project.id, session, turns, history });
   const app = session.harness === "codex" ? "Codex" : "Claude Code";
@@ -222,7 +264,7 @@ function historyRows(session: Found, turns: Turn[]): StoredEventRow[] {
     add("client/turn/requested", turn.at, {
       direction: "outbound", source: first ? "spawn" : "tell", initiator: "user", requestId, senderThreadId: null,
       request: { method: first ? "thread/start" : "turn/start", params: {} },
-      input: [{ type: "text", text: turn.text, mentions: [] }],
+      input: turn.input ?? [{ type: "text", text: turn.text, mentions: [] }],
       target: { kind: first ? "thread-start" : "new-turn" },
       execution: { model: turn.model, permissionMode: "full", reasoningLevel: "medium", serviceTier: "default", source: "client/turn/requested" },
     }, null);

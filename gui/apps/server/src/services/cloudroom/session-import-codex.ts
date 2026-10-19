@@ -5,6 +5,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
+import type { NativeAttachment } from "./session-import-attachments.js";
 import { compact, headLines, mapLimit, readLines, shorten, type Found, type Line, type Turn } from "./session-import.js";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,7 +84,7 @@ export async function codexSessions(): Promise<Found[]> {
   return [...unique.values()].filter((session) => !ambiguous.has(session.id));
 }
 
-type Message = { role: "user" | "agent"; text: string; at: number; id?: string; model: string };
+type Message = { role: "user" | "agent"; text: string; at: number; id?: string; model: string; attachments?: NativeAttachment[]; order: number };
 function content(value: unknown): string | null {
   const text = typeof value === "string" ? value : Array.isArray(value)
     ? value.flatMap((part) => typeof part?.text === "string" ? [part.text] : []).join("\n") : "";
@@ -94,7 +95,9 @@ function collector() {
   const event: Message[] = [];
   const response: Message[] = [];
   let model = "unknown";
+  let order = 0;
   const add = (line: Line) => {
+    order++;
     if (line.type === "turn_context" && typeof line.payload?.model === "string") model = line.payload.model;
     const payload = line.payload;
     if (!payload) return;
@@ -104,16 +107,32 @@ function collector() {
       const role = item?.type === "UserMessage" || payload.type === "user_message" ? "user"
         : item?.type === "AgentMessage" || payload.type === "agent_message" ? "agent" : null;
       const text = content(item?.content ?? payload.message);
-      if (role && text) event.push({ role, text, at, model, ...(typeof item?.id === "string" ? { id: item.id } : {}) });
+      if (role && text) event.push({ role, text, at, model, order, ...(typeof item?.id === "string" ? { id: item.id } : {}) });
     } else if (line.type === "response_item") {
       const role = payload.type === "message" && payload.role === "user" ? "user"
         : payload.type === "message" && payload.role === "assistant" || payload.type === "agent_message" ? "agent" : null;
-      const text = content(payload.content);
-      if (role && text) response.push({ role, text, at, model, ...(typeof payload.id === "string" ? { id: payload.id } : {}) });
+      const attachments: NativeAttachment[] = Array.isArray(payload.content) ? payload.content.flatMap((part: Line): NativeAttachment[] => {
+        if (part.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("data:image/")) {
+          const extension = part.image_url.match(/^data:image\/(png|jpeg|gif|webp);/)?.[1] ?? "image";
+          return [{ path: `embedded-image.${extension}`, image: true, dataUrl: part.image_url }];
+        }
+        const path = part.type === "local_image" ? part.path : part.type === "input_image" && typeof part.image_url === "string" && part.image_url.startsWith("file://") ? new URL(part.image_url).pathname : null;
+        return typeof path === "string" ? [{ path, image: true }] : [];
+      }) : [];
+      const text = content(payload.content) ?? (attachments.length ? "Attached files" : null);
+      if (role && text) response.push({ role, text, at, model, order, attachments, ...(typeof payload.id === "string" ? { id: payload.id } : {}) });
     }
   };
   const values = () => {
     const result = event.some((message) => message.role === "user") ? event : response;
+    const userCopies = new Map<string, Message[]>();
+    for (const message of response) if (message.role === "user") userCopies.set(message.text, [...userCopies.get(message.text) ?? [], message]);
+    if (result === event) for (const message of event) if (message.role === "user") message.attachments = userCopies.get(message.text)?.shift()?.attachments;
+    if (result === event) {
+      const present = event.filter((message) => message.role === "user" && message.text === "Attached files").length;
+      result.push(...response.filter((message) => message.role === "user" && message.text === "Attached files" && message.attachments?.length).slice(present));
+      result.sort((a, b) => a.order - b.order);
+    }
     const seen = new Set<string>();
     return result.filter((message) => {
       if (!message.id) return true;
@@ -137,7 +156,7 @@ async function codexTurns(path: string): Promise<Turn[]> {
   for await (const line of readLines(path)) state.add(line);
   const turns: Turn[] = [];
   for (const message of state.values()) {
-    if (message.role === "user") turns.push({ at: message.at, text: message.text, model: message.model, replies: [] });
+    if (message.role === "user") turns.push({ at: message.at, text: message.text, model: message.model, attachments: message.attachments, replies: [] });
     else {
       const turn = turns.at(-1);
       if (turn?.model === "unknown") turn.model = message.model;

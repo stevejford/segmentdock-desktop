@@ -256,6 +256,10 @@ function ThreadActionsMenuItems({
   const client = useQueryClient();
   const { localHostId } = useHostDaemon();
   const reimportAvailable = useQuery({ queryKey: ["codex-reimport", thread.id], queryFn: ({ signal }) => sdk.cloudroom.codexReimportAvailable(thread.id, signal), enabled: thread.providerId === "codex", staleTime: 60_000, retry: false });
+  const restoreAttachments = useMutation({ mutationFn: () => sdk.cloudroom.restoreCodexAttachments(thread.id), onSuccess: (result) => {
+    void client.invalidateQueries();
+    appToast.success(`Restored ${result.restored} attached files${result.unavailable.length ? `; ${result.unavailable.length} unavailable` : ""}.`);
+  }, onError: (error) => appToast.error(error.message) });
   const reimport = useMutation({ mutationFn: async () => {
     if (!localHostId) throw new Error("This computer is not connected yet.");
     return sdk.cloudroom.reimportCodex(thread.id, localHostId);
@@ -362,6 +366,9 @@ function ThreadActionsMenuItems({
       >
         {isPinned ? "Unpin" : "Pin"}
       </ActionMenuItem>
+      {reimportAvailable.data?.available && <ActionMenuItem surface={surface} icon="Copy" disabled={restoreAttachments.isPending} onSelect={() => { restoreAttachments.mutate(); }}>
+        {restoreAttachments.isPending ? "Restoring attached files…" : "Restore attached files"}
+      </ActionMenuItem>}
       {reimportAvailable.data?.available && <ActionMenuItem surface={surface} icon="Copy" disabled={reimport.isPending} onSelect={() => { reimport.mutate(); }}>
         {reimport.isPending ? "Reimporting from Codex…" : "Reimport from Codex (new copy)"}
       </ActionMenuItem>}

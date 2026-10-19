@@ -100,6 +100,12 @@ export function registerImportCommands(program: Command, getUrl: () => string): 
         for (const thread of result.skipped) console.log(`Skipped   ${thread.title}: ${thread.reason}`);
       }));
   }
+  group.command("codex-attachments <thread-id>").description("Restore explicitly attached files in an existing Codex import without replacing its messages or running the agent.")
+    .option("--json", "Print JSON")
+    .action(action(async (threadId: string, options: JsonOutputOptions) => {
+      const result = await createCliBbSdk(getUrl()).cloudroom.restoreCodexAttachments(threadId);
+      if (!outputJson(options, result)) console.log(`Restored ${result.restored} attachments; ${result.unavailable.length} unavailable.`);
+    }));
   group.command("codex-refresh <thread-id>").description("Reimport the latest original Codex history into a new Local thread. Existing conversations stay untouched; sends no prompts.")
     .option("--json", "Print JSON")
     .action(action(async (threadId: string, options: JsonOutputOptions) => {
