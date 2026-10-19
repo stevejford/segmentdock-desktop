@@ -1,5 +1,4 @@
 import {
-  app,
   Menu,
   type BaseWindow,
   type MenuItemConstructorOptions,
@@ -129,10 +128,10 @@ export function buildApplicationMenuTemplate(
 ): MenuItemConstructorOptions[] {
   return [
     {
-      label: app.name,
+      label: "SegmentDock",
       submenu: [
         {
-          label: `About ${app.name}`,
+          label: "About SegmentDock",
           click() {
             args.openAbout();
           },

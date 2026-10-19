@@ -1542,6 +1542,7 @@ export function NewThreadComposer({
   });
   // The cloud queue (docs/scopes/public-launch.md): the card under the composer explains, and Send waits.
   const cloudQueue = executionTarget === "cloud" ? cloudConnection.data?.cloudQueue ?? null : null;
+  const cloudCatalogPending = executionTarget === "cloud" && cloudConnection.data?.ready && cloudConnection.data.harnesses === null;
   // Shown as a banner too, so an unavailable agent is never a silent greyed-out button.
   const cloudBlockedReason = executionTarget === "cloud" && selectedProviderId === "acp-cursor"
     ? "Cursor isn't available in Cloud. Use Codex or Claude Code."
@@ -1849,6 +1850,10 @@ export function NewThreadComposer({
                   localStorage.setItem("cloudroom.executionTarget", "local");
                 }}
               />
+            ) : cloudCatalogPending ? (
+              <p role="status" className="px-3 py-2 text-xs text-subtle-foreground">
+                Discovering Cloud models. Your selected model will be checked when the chat starts.
+              </p>
             ) : <FreePlanTip />,
             banner:
               executionTarget === "cloud" ? (
@@ -2010,6 +2015,7 @@ export function NewThreadComposer({
       submitDisabledReason,
       cloudBlockedReason,
       cloudQueue,
+      cloudCatalogPending,
       machineServerAccessReason,
       setupRequiredProvider,
       environmentSetupRequiredReason,

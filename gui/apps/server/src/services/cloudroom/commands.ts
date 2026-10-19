@@ -399,6 +399,9 @@ class CloudroomService {
   private readonly catchUps = new Map<string, number>();
   /** What sandboxes run, kept apart from a VM's: an account with both starts new threads in sandboxes. */
   private sandboxCapabilities: Capabilities | null = null;
+  private sandboxCapabilitiesBinding: string | null = null;
+  private sandboxCapabilitiesConfirmedAt = 0;
+  private capabilitiesLearning: { binding: string; work: Promise<void> } | null = null;
   private readonly secrets: CloudSecrets;
   readonly sandboxes: SandboxDirectory;
   readonly codexAccounts: CodexAccounts;
@@ -485,27 +488,60 @@ class CloudroomService {
   private get capabilitiesPath() { return join(this.deps.config.dataDir, "cloudroom-capability-cache.json"); }
 
   /** Sandboxes sleep, so remember the latest sandbox capabilities for the model picker. */
-  private async rememberCapabilities(capabilities: Capabilities, sandbox: boolean): Promise<void> {
+  private async rememberCapabilities(capabilities: Capabilities, sandbox: boolean, confirmed?: { binding: string; at: number }): Promise<void> {
+    if (sandbox && confirmed && await this.capabilitiesBinding() !== confirmed.binding) return;
     this.lastCapabilities = capabilities;
     if (!sandbox) return;
     const changed = JSON.stringify(this.sandboxCapabilities) !== JSON.stringify(capabilities);
     this.sandboxCapabilities = capabilities;
+    this.sandboxCapabilitiesConfirmedAt = 0;
     if (changed) await writeFile(this.capabilitiesPath, JSON.stringify(capabilities), { mode: 0o600 }).catch(() => {});
+    if (confirmed && await this.capabilitiesBinding() === confirmed.binding) this.sandboxCapabilitiesConfirmedAt = confirmed.at;
   }
 
   private nextCapabilitiesAsk = 0;
+  private async capabilitiesBinding(): Promise<string> {
+    const saved = await this.savedConnection();
+    const key = JSON.stringify([saved?.websiteUrl ?? HOSTED_WEBSITE, saved?.account?.id ?? null, saved?.sandboxToken ?? null]);
+    if (this.sandboxCapabilitiesBinding !== null && this.sandboxCapabilitiesBinding !== key) {
+      this.sandboxCapabilities = null;
+      this.sandboxCapabilitiesConfirmedAt = 0;
+      this.nextCapabilitiesAsk = 0;
+      await rm(this.capabilitiesPath, { force: true }).catch(() => {});
+    }
+    this.sandboxCapabilitiesBinding = key;
+    return key;
+  }
   /** Asks the website what the cloud offers, so a new account knows before its first sandbox runs. The saved copy is
    *  only a fallback: ask every minute, or every 15 s until a spare can answer. */
   private async learnSandboxCapabilities(): Promise<void> {
+    const binding = await this.capabilitiesBinding();
+    if (this.capabilitiesLearning?.binding === binding) return this.capabilitiesLearning.work;
     if (Date.now() < this.nextCapabilitiesAsk) return;
     this.nextCapabilitiesAsk = Date.now() + 15_000;
-    const raw = await this.sandboxes.capabilities();
-    if (!raw) return;
-    await this.rememberCapabilities(capabilitiesSchema.parse(raw), true);
-    this.nextCapabilitiesAsk = Date.now() + 60_000;
+    const epoch = this.epoch;
+    const work = (async () => {
+      const raw = await this.sandboxes.capabilities();
+      const observedAt = Date.now();
+      if (epoch !== this.epoch || await this.capabilitiesBinding() !== binding) return;
+      if (!raw) {
+        this.sandboxCapabilities = null;
+        this.sandboxCapabilitiesConfirmedAt = 0;
+        await rm(this.capabilitiesPath, { force: true }).catch(() => {});
+        return;
+      }
+      await this.rememberCapabilities(capabilitiesSchema.parse(raw), true, { binding, at: observedAt });
+      if (epoch === this.epoch && await this.capabilitiesBinding() === binding) this.nextCapabilitiesAsk = observedAt + 60_000;
+    })();
+    this.capabilitiesLearning = { binding, work };
+    try { await work; }
+    finally { if (this.capabilitiesLearning?.work === work) this.capabilitiesLearning = null; }
   }
 
-  private async savedCapabilities(): Promise<Capabilities | null> {
+  private async savedCapabilities(confirmed = true): Promise<Capabilities | null> {
+    await this.capabilitiesBinding();
+    const age = Date.now() - this.sandboxCapabilitiesConfirmedAt;
+    if (confirmed && (!this.sandboxCapabilitiesConfirmedAt || age < 0 || age >= 60_000)) return null;
     if (this.sandboxCapabilities) return this.sandboxCapabilities;
     try { this.sandboxCapabilities = capabilitiesSchema.parse(JSON.parse(await readFile(this.capabilitiesPath, "utf8"))); }
     catch { return null; }
@@ -1820,7 +1856,7 @@ class CloudroomService {
     void this.savedConnection().then(async (saved) => {
       if (!saved || this.stopped || epoch !== this.epoch) return;
       if (!saved.token) {
-        const capabilities = saved.sandboxToken && saved.account ? await this.savedCapabilities() : null;
+        const capabilities = saved.sandboxToken && saved.account ? await this.savedCapabilities(false) : null;
         if (!capabilities || this.stopped || epoch !== this.epoch) return;
         await this.rememberCapabilities(capabilities, true);
         await this.ensurePreviews(capabilities);
@@ -1838,6 +1874,8 @@ class CloudroomService {
 
   stop(): void {
     this.epoch++;
+    this.sandboxCapabilitiesConfirmedAt = 0;
+    this.nextCapabilitiesAsk = 0;
     this.previewRetryAt = 0;
     this.claudeConnected = null;
     this.stopped = true;
