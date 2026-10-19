@@ -278,6 +278,17 @@ async function apex(request: Request, url: URL, env: Env): Promise<Response> {
   return text("Not found\n", 404);
 }
 
+export async function mobileManifest(response: Response): Promise<Response> {
+  if (response.status !== 200) return response;
+  const value: unknown = await response.clone().json().catch(() => null);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return response;
+  const headers = new Headers(response.headers);
+  for (const name of ["content-length", "content-encoding", "etag"]) headers.delete(name);
+  headers.set("content-type", "application/manifest+json");
+  headers.set("cache-control", "no-store");
+  return new Response(JSON.stringify({ ...value, name: "SegmentDock", short_name: "SegmentDock" }), { headers });
+}
+
 function sessionToken(request: Request): string | null {
   const token = readCookie(request.headers.get("cookie"), SESSION_COOKIE);
   return token && TOKEN.test(token) ? token : null;
@@ -379,7 +390,9 @@ async function visitor(
   ) {
     return offlinePage(server.lastSeenAt);
   }
-  return response;
+  return target === null && /^\/manifest[\w-]*\.webmanifest$/.test(url.pathname)
+    ? mobileManifest(response)
+    : response;
 }
 
 export default {
