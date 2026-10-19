@@ -53,7 +53,8 @@ describe("@cloudroom/templates", () => {
   it("renders standardAgentAppendInstructions without user-question guidance", () => {
     const rendered = renderTemplate("standardAgentAppendInstructions", { bugReports: "" });
 
-    expect(rendered).toContain("You are working inside Cloudroom");
+    expect(rendered).toContain("You are working inside SegmentDock");
+    expect(rendered).toContain("Refer to this application as SegmentDock in your replies;");
     expect(rendered).toContain("IDE for managing coding agents");
     expect(rendered).toContain("Reference a thread as `@thread:thr_abc123`");
     expect(rendered).toContain("Do not construct thread URLs manually");

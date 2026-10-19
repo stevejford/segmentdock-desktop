@@ -1,6 +1,6 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Threads
+title: SegmentDock Guide — Threads
 summary: Command reference for thread spawning, inspecting, messaging, and lifecycle.
 intent: Provide complete thread command documentation for agents.
 editingNotes: Keep flags accurate against the CLI implementation. Run the command-output tests after changes.
@@ -71,7 +71,7 @@ Spawning:
   An idle status does not prove a queued message completed; verify its output.
 
   Execution defaults resolve from explicit flags, live parent execution, and
-  remembered project defaults. With no remembered model, cloudroom uses the explicitly
+  remembered project defaults. With no remembered model, SegmentDock uses the explicitly
   requested provider or Codex and resolves its provider-reported default model
   on the target machine. The product reasoning and permission defaults are
   medium and full.
@@ -93,7 +93,7 @@ Spawning:
   workspace. It cannot be combined with an existing environment ID because that
   environment already selects its machine. Without the flag, local/primary
   machine resolution is unchanged.
-  Omit --base-branch for Cloudroom's default. Explicit values are exact; use
+  Omit --base-branch for SegmentDock's default. Explicit values are exact; use
   origin/<branch> for a remote ref.
   Before selecting a provider, run `room-cli environment providers --project <id>
   --machine <id-or-name>` to see whether it is available, needs setup, or is
@@ -233,27 +233,27 @@ Inspecting:
 Opening threads and files in the app:
 
   In chat, reference a thread as @thread:thr_abc123, substituting its actual ID.
-  Cloudroom renders the correct project-aware link; do not construct thread URLs manually.
+  SegmentDock renders the correct project-aware link; do not construct thread URLs manually.
 
-  room-cli thread open <path>                    Open a file in the current Cloudroom thread panel
+  room-cli thread open <path>                    Open a file in the current SegmentDock thread panel
   room-cli thread open <thread-id> [path]        Open a thread, optionally with a panel file
     --line <number>                        Line number to focus
     --split <placement>                    right, down, left, top, or replace
   room-cli thread pane <action> [thread-id]      Maximize, restore, toggle, spotlight, or clear spotlight
 
-  Inside a Cloudroom thread, ROOM_THREAD_ID selects the current thread automatically and
+  Inside a SegmentDock thread, ROOM_THREAD_ID selects the current thread automatically and
   the thread ID argument is omitted for file-only opens. Pass an explicit thread
-  ID with --split to open another thread. Outside a Cloudroom thread, pass the thread ID
+  ID with --split to open another thread. Outside a SegmentDock thread, pass the thread ID
   as the first argument. A thread already open in a pane is focused instead of
   duplicated. Edge placement creates panes through the eighth pane; at eight
   panes, it replaces the focused pane.
-  Pane actions broadcast to connected Cloudroom app windows and affect the matching
+  Pane actions broadcast to connected SegmentDock app windows and affect the matching
   already-open pane without changing its split tree. Spotlight focuses that
   pane and dims the others; clear-spotlight focuses it and removes split dimming.
   Paths can be thread-relative workspace paths, or absolute paths inside the
   target thread workspace. Absolute paths under ROOM_THREAD_STORAGE open as
   thread-storage files for the current thread. Use this for Markdown or HTML
-  artifacts you create for the user so they open in the Cloudroom IDE.
+  artifacts you create for the user so they open in the SegmentDock IDE.
 
 Messaging:
 
@@ -306,7 +306,7 @@ Messaging:
 
   `thread compact` enqueues the same structured /compact turn used by the
   composer. Follow the thread timeline for the eventual compaction result.
-  `thread clear` keeps the Cloudroom thread, workspace, durable event history, and
+  `thread clear` keeps the SegmentDock thread, workspace, durable event history, and
   sticky execution settings. Its active timeline starts at one visible
   `Context cleared` boundary, and its next prompt starts a fresh provider
   conversation in the same thread.
@@ -329,7 +329,7 @@ Ownership:
   --clear-section is also supplied. Children released by environment archiving
   also inherit their former parent's section.
 
-  Cloudroom validates model and reasoning updates against the provider's current
+  SegmentDock validates model and reasoning updates against the provider's current
   model catalog, applies them on the next turn, and keeps using them until
   changed. --provider, or any model change in Cloud, switches the thread in place:
   the next turn starts a fresh session with the conversation so far.

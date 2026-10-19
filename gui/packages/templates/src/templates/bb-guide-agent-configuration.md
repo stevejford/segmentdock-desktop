@@ -1,47 +1,47 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Agent Configuration
+title: SegmentDock Guide — Agent Configuration
 summary: User and workspace files that customize agent instructions and skills.
 intent: Document the user and workspace files that shape agent behavior for threads.
 editingNotes: Keep accurate against the server's agent-instructions reader and skill loader.
 ---
 Agent configuration
 
-cloudroom reads agent configuration from the app data dir and from a project's .bb/
+SegmentDock reads agent configuration from the app data dir and from a project's .bb/
 directory. These files shape how agents behave in provider-backed threads.
 
 User instructions (<dataDir>/AGENTS.md):
 
-  Add an AGENTS.md file to the cloudroom data dir (usually ~/.bb/AGENTS.md) to give
+  Add an AGENTS.md file to the SegmentDock data dir (usually ~/.bb/AGENTS.md) to give
   every provider-backed thread across all projects default user-level
-  instructions. cloudroom reads <dataDir>/AGENTS.md and appends its contents to the
+  instructions. SegmentDock reads <dataDir>/AGENTS.md and appends its contents to the
   thread system prompt for all providers when a provider session starts.
 
 Workspace instructions (.bb/AGENTS.md):
 
   Add a .bb/AGENTS.md file to a workspace to give every thread that runs there
-  repo-specific instructions. cloudroom reads <workspace>/.bb/AGENTS.md and appends its
+  repo-specific instructions. SegmentDock reads <workspace>/.bb/AGENTS.md and appends its
   contents to the thread system prompt for all providers, after any
   <dataDir>/AGENTS.md instructions, when a provider session starts. Track it with
   git so fresh managed worktrees include it.
 
   Only the plural AGENTS.md is read, only from the exact data-dir and
-  workspace-root .bb/ locations above (cloudroom does not walk parent directories), and
-  an empty file is ignored. This is Cloudroom's own provider-agnostic instruction
+  workspace-root .bb/ locations above (SegmentDock does not walk parent directories), and
+  an empty file is ignored. This is SegmentDock's own provider-agnostic instruction
   injection, separate from provider-native files such as CLAUDE.md or a
   repo-root AGENTS.md.
 
 Skills (.bb/skills/):
 
-  A skill is a reusable instruction file that cloudroom injects into a thread and
+  A skill is a reusable instruction file that SegmentDock injects into a thread and
   exposes to the agent as a slash command. Place project skills under
   .bb/skills/<name>/SKILL.md in a workspace. Each SKILL.md has YAML frontmatter
   with `name` (lowercase, hyphenated, matching the directory) and `description`,
   followed by the instruction body.
 
-  cloudroom resolves skills from three sources, in increasing precedence:
+  SegmentDock resolves skills from three sources, in increasing precedence:
 
-    plugin     Skills from enabled plugins, including the bundled Cloudroom guide.
+    plugin     Skills from enabled plugins, including the bundled SegmentDock guide.
     user       <dataDir>/skills (e.g. ~/.bb/skills).
     project    <workspace>/.bb/skills.
 
@@ -59,12 +59,12 @@ Skills (.bb/skills/):
   Use `room-cli skill search` to browse skills.sh, `room-cli skill registry detail
   <registry-skill-id>` to inspect metadata and the bounded file preview, and
   `room-cli skill install <registry-skill-id>` to install that canonical registry
-  identity into cloudroom user skills. Registry commands are server-wide and do not
+  identity into SegmentDock user skills. Registry commands are server-wide and do not
   accept workspace selectors.
 
-  Use `room-cli skill install-cli-skills` to copy Cloudroom's built-in CLI skills into a
+  Use `room-cli skill install-cli-skills` to copy SegmentDock's built-in CLI skills into a
   machine's global agent skill roots (`~/.agents/skills` and
-  `~/.claude/skills`) so agents running outside cloudroom can drive it. It installs on
+  `~/.claude/skills`) so agents running outside SegmentDock can drive it. It installs on
   every connected machine unless you pass `--machine <id-or-name>`, which is
   repeatable. Settings → Skills exposes the same action; it asks which machines
   only when more than one is enrolled. Machines install independently, so the
@@ -76,11 +76,11 @@ Skills (.bb/skills/):
 
   Use the skill-creator skill to author and iterate on skills.
 
-Cloudroom guide plugin:
+SegmentDock guide plugin:
 
-  The enabled-by-default Cloudroom guide plugin owns the Cloudroom introduction and the
-  cloudroom, plugin-authoring, and skill-creator skills. Settings → Installed
-  plugins → Cloudroom guide exposes introduction, a master skills switch, and one
+  The enabled-by-default SegmentDock guide plugin owns the SegmentDock introduction and the
+  SegmentDock, plugin-authoring, and skill-creator skills. Settings → Installed
+  plugins → SegmentDock guide exposes introduction, a master skills switch, and one
   switch per skill. All default to true. Use:
 
     room-cli plugin config bb-guide set introduction false

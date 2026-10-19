@@ -1,7 +1,7 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Customization
-summary: Command reference for customizing the cloudroom app color palette, typography, keyboard shortcuts, and mobile push notifications.
+title: SegmentDock Guide — Customization
+summary: Command reference for customizing the SegmentDock app color palette, typography, keyboard shortcuts, and mobile push notifications.
 intent: Explain the CLI theme surface, server-backed app customization, and push-notification device registration.
 editingNotes: Keep flags accurate against the CLI implementation. Theme details live in the room-cli skill's references/theming.md.
 ---
@@ -77,7 +77,7 @@ window and restart sees the same value. Keep Awake is instead owned by its
 builtin plugin: use its autosaving page under Settings → Installed plugins or run
 `room-cli keep-awake enable` or `room-cli keep-awake disable`. Choose every host with `room-cli
 keep-awake hosts all`, or name individual host ids after `room-cli keep-awake hosts`.
-On macOS it prevents system idle sleep while Cloudroom is running; closing the lid or
+On macOS it prevents system idle sleep while SegmentDock is running; closing the lid or
 choosing Sleep still sleeps the Mac. On Linux it uses `systemd-inhibit`.
 
 Settings → Keyboard also includes `showKeyboardHints`, which defaults to true.
@@ -115,11 +115,11 @@ lists (pickers, `room-cli provider models`, and the SDK) during a screen share. 
 entries stay in the config file.
 
 Settings → General includes `managedBranchPrefix`, which defaults to
-`cloudroom/`. Cloudroom puts it in front of every branch name it creates for a worktree, so
+`cloudroom/`. SegmentDock puts it in front of every branch name it creates for a worktree, so
 the default gives `cloudroom/fix-login-flow-thr_ab12cd34ef`. Set `sawyer/wt-` to get
-`sawyer/wt-fix-login-flow-thr_ab12cd34ef`, or clear it for no prefix. cloudroom rejects
+`sawyer/wt-fix-login-flow-thr_ab12cd34ef`, or clear it for no prefix. SegmentDock rejects
 a prefix that cannot start a valid git branch name. The new prefix applies to
-branches cloudroom creates after the change.
+branches SegmentDock creates after the change.
 
   room-cli settings show
   room-cli settings ai-services
@@ -156,7 +156,7 @@ client-local; submitting stops and settles a running thread, then replaces the
 selected turn and all later conversation history while retaining workspace side
 effects. Grouped multi-message requests are not yet editable.
 
-Cloudroom releases restorable provider sessions after 30 idle minutes. The daemon
+SegmentDock releases restorable provider sessions after 30 idle minutes. The daemon
 checks for these sessions every five minutes. Active turns, commands, agents,
 workflows, and monitors keep their sessions loaded.
 
@@ -188,7 +188,7 @@ Server-backed keyboard shortcuts
 
 Settings → Keyboard records per-command shortcut overrides. They are persisted
 server-side, applied live to every connected window, and survive restarts.
-Reset removes an override and returns to Cloudroom's current default; Clear explicitly
+Reset removes an override and returns to SegmentDock's current default; Clear explicitly
 disables a command. `Mod` means Command on macOS and Control on Windows/Linux.
 Bindings for non-native actions apply in browser and desktop clients. Command
 contexts and native-only availability remain server-owned, and desktop menu

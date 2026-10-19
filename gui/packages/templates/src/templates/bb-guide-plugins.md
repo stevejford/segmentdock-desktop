@@ -1,20 +1,20 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Plugins
-summary: Command reference for installing, configuring, running, and authoring cloudroom plugins and their contributed CLI commands.
-intent: Provide complete plugin command documentation plus an authoring walkthrough for agents and humans building cloudroom plugins.
+title: SegmentDock Guide — Plugins
+summary: Command reference for installing, configuring, running, and authoring SegmentDock plugins and their contributed CLI commands.
+intent: Provide complete plugin command documentation plus an authoring walkthrough for agents and humans building SegmentDock plugins.
 editingNotes: Keep flags accurate against the CLI implementation (apps/cli/src/commands/plugin.ts, apps/cli/src/commands/marketplace.ts) and the server plugin service; a CLI test asserts every `room-cli plugin` and `room-cli marketplace` subcommand appears in this chapter. The full authoring reference is the plugin-authoring builtin skill.
 ---
 Plugin commands
 
-A cloudroom plugin is a TypeScript package that extends the cloudroom server in-process and
+A SegmentDock plugin is a TypeScript package that extends the SegmentDock server in-process and
 may also declare one bundled Node entry for enrolled hosts: background
 services, cron schedules, HTTP/RPC endpoints, thread lifecycle handlers,
 settings, storage, host-local operations — and `room-cli` CLI subcommands that agents
 and humans run like any other command. Plugins are full-trust code in both
 runtimes.
 
-Plugins are on by default. Builtin plugins (`builtin:<name>`) ship with Cloudroom;
+Plugins are on by default. Builtin plugins (`builtin:<name>`) ship with SegmentDock;
 user-installed plugins come from `room-cli plugin install` or the official store.
 Plugin state lives under `<bb-data-dir>/plugins/<id>/` (per-plugin SQLite file,
 secrets, logs).
@@ -34,7 +34,7 @@ Agents → Claude Code or Codex; the machine's own CLI login is the first entry
 and is never copied. Every Local and Cloud thread uses the account in use, and
 **Use** picks another; nothing switches automatically. Once a Claude account is
 added, the machine's own login needs **Add Terminal login** before it can be
-picked. Codex accounts need a Cloudroom sign-in: cloudroom.dev keeps and renews
+picked. Codex accounts need a SegmentDock sign-in: cloudroom.dev keeps and renews
 them, and this machine gets only access tokens.
 Claude Code receives the account through `CLAUDE_CODE_OAUTH_TOKEN`; Codex signs its
 app server in memory through `chatgptAuthTokens`, so `~/.codex` stays untouched.
@@ -42,7 +42,7 @@ The sidebar usage box's account chip switches accounts. Plugin RPCs:
 `accounts.list`, `accounts.use`, `accounts.move`, `accounts.remove`,
 `accounts.rename`.
 
-The builtin Keep Awake plugin prevents macOS idle sleep while Cloudroom is running.
+The builtin Keep Awake plugin prevents macOS idle sleep while SegmentDock is running.
 Its settings page lets you target all hosts or selected hosts. The CLI
 equivalents are:
 
@@ -84,7 +84,7 @@ Settings → Installed plugins or run `room-cli plugin enable workflows` before 
   room-cli workflows list [--limit <1-50>]
   room-cli workflows stop <run-id>
 
-Commands must run from a Cloudroom project thread. Workflows has six plugin
+Commands must run from a SegmentDock project thread. Workflows has six plugin
 settings, configurable with `room-cli plugin config workflows set <key> <value>`:
 `maxActiveRuns` (default 4, range 1–32), `maxConcurrentAgents` (8, 1–64),
 `maxAgentCalls` (100, 1–1000), `totalRunTimeoutMs` (86400000, 60000–604800000),
@@ -222,7 +222,7 @@ added/updated/unchanged counts.
                                  updates (table; --json for raw results).
                                  Columns: installed, latest compatible,
                                  blocked newer (incompatible releases not
-                                 selected), status. Dev builds (Cloudroom 0.0.0)
+                                 selected), status. Dev builds (SegmentDock 0.0.0)
                                  annotate that engines.room is not enforced
   room-cli plugin update <id> | --all  Apply compatible updates for one plugin or
                                  every tracking plugin with an update. Same
@@ -257,14 +257,14 @@ added/updated/unchanged counts.
                                  app.tsx with a sidebar page, a `room-cli <id>` CLI
                                  command, and a skill) and install its npm
                                  dependencies, including @get-bb/plugin-sdk
-                                 pinned to this Cloudroom's exact SDK version (no
+                                 pinned to this SegmentDock's exact SDK version (no
                                  server required)
   room-cli plugin types [path]         Sync a plugin's @get-bb/plugin-sdk surface to
-                                 this Cloudroom (default: cwd): repin the npm
-                                 devDependency to this Cloudroom's SDK version and
+                                 this SegmentDock (default: cwd): repin the npm
+                                 devDependency to this SegmentDock's SDK version and
                                  the type-only devDependencies of the packages
-                                 cloudroom shims at runtime (sonner, vaul, the portal
-                                 radix families, ...) to this Cloudroom's versions, or
+                                 SegmentDock shims at runtime (sonner, vaul, the portal
+                                 radix families, ...) to this SegmentDock's versions, or
                                  rewrite the vendored types/ of a plugin that
                                  still carries them; --check writes nothing
                                  and exits non-zero on a mismatch
@@ -288,7 +288,7 @@ added/updated/unchanged counts.
                                  provider bridge, or both). Each
                                  *.meta.json is stamped with SDK
                                  major/version, artifactFormatVersion,
-                                 pluginId, pluginVersion, and builtWith (Cloudroom +
+                                 pluginId, pluginVersion, and builtWith (SegmentDock +
                                  plugin SDK versions); no server required
   room-cli plugin dev [path]           Watch a plugin's sources (default: cwd) and
                                  on every change rebuild its declared frontend
@@ -297,7 +297,7 @@ added/updated/unchanged counts.
                                  reload the plugin; Ctrl+C to stop
 
   room-cli marketplace add <source>    Add a marketplace from an https manifest URL,
-                                 git:<url>[@<ref>], or path:<directory>. Cloudroom
+                                 git:<url>[@<ref>], or path:<directory>. SegmentDock
                                  validates the manifest, caches the catalog,
                                  and fetches the entry icons. Adding a
                                  marketplace installs nothing
@@ -306,7 +306,7 @@ added/updated/unchanged counts.
   room-cli marketplace refresh [name]  Re-read one catalog, or every one of them.
                                  Discovery metadata and icons only — a refresh
                                  never installs, updates, or runs plugin code.
-                                 A failed refresh keeps the last catalog Cloudroom
+                                 A failed refresh keeps the last catalog SegmentDock
                                  validated and exits non-zero
   room-cli marketplace remove <name>   Forget a marketplace. Its catalog rows and
                                  cached icons are deleted; plugins installed
@@ -318,7 +318,7 @@ added/updated/unchanged counts.
 Multi-plugin repositories
 
 One repository can hold several plugins. Each plugin directory stays an
-ordinary plugin package with its own package.json and cloudroom manifest. An optional
+ordinary plugin package with its own package.json and SegmentDock manifest. An optional
 collection manifest at .bb/plugins.json indexes them:
 
   {
@@ -347,12 +347,12 @@ Install one plugin of the repository:
 --plugin resolves a name from .bb/plugins.json. Installs from one repository
 and commit share a single checkout. When a repository has a collection
 manifest, is not a plugin itself, and neither flag is given, the install fails
-and lists the entry names. cloudroom records the subdirectory, so outdated, update,
+and lists the entry names. SegmentDock records the subdirectory, so outdated, update,
 rollback, and remove keep working per plugin.
 
 Cloudroom Official plugins
 
-Cloudroom's official plugins ship inside the app. The reserved `bb-official`
+SegmentDock's official plugins ship inside the app. The reserved `bb-official`
 marketplace describes these plugins with the standard v2 format. Its catalog
 uses a local path. It never uses the network. `room-cli marketplace list` shows it
 first. You cannot add or remove it.
@@ -360,57 +360,57 @@ first. You cannot add or remove it.
 The plugins appear in the first Browse shelf, Cloudroom Official. They also appear in
 their category shelves. Install a plugin by its bare name or its qualified name.
 For example, use
-`room-cli plugin install docs` or `room-cli plugin install docs@bb-official`. cloudroom copies the
+`room-cli plugin install docs` or `room-cli plugin install docs@bb-official`. SegmentDock copies the
 plugin from the app bundle. An app update also updates the bundled copy.
 
 The BB Marketplace has the reserved name `bb-community`. It lists
-reviewed plugins that live outside the app bundle. cloudroom requests the v2 manifest
+reviewed plugins that live outside the app bundle. SegmentDock requests the v2 manifest
 from https://getbb.app/marketplace/v2/marketplace.json. A 404 response makes
-cloudroom request the v1 manifest. Other errors do not cause this fallback. Set
-BB_MARKETPLACE_URL to override the URL. cloudroom reads the manifest at startup and
+SegmentDock request the v1 manifest. Other errors do not cause this fallback. Set
+BB_MARKETPLACE_URL to override the URL. SegmentDock reads the manifest at startup and
 every two hours.
 
-cloudroom stores the last catalog that it validated. An invalid manifest keeps that
+SegmentDock stores the last catalog that it validated. An invalid manifest keeps that
 catalog. The app also includes a seed snapshot for the first offline start. A
 refresh changes discovery data and icons only. It never installs, updates, or
 runs plugin code. The server fetches and serves entry icons. The detail page
 loads screenshots from the URLs that the marketplace declares. An entry can
 also carry a long-form markdown description. The detail page renders it below
 the short description, and `room-cli plugin search --json` returns it as `overview`.
-An install uses the normal git or npm source pipeline. cloudroom records the source
+An install uses the normal git or npm source pipeline. SegmentDock records the source
 marketplace.
 
 The BB Marketplace also publishes install counts beside its
-manifest, at https://getbb.app/marketplace/v1/stats.json. cloudroom re-reads that
+manifest, at https://getbb.app/marketplace/v1/stats.json. SegmentDock re-reads that
 file on every refresh — the counts move while the manifest sits unchanged —
 and shows them in the store and in the Installs column of `room-cli plugin search`.
-BB computes these counts; Cloudroom only displays them. No third-party
+BB computes these counts; SegmentDock only displays them. No third-party
 marketplace has counts.
 
-Cloudroom Official entries use the same counts. cloudroom finds each count in the Cloudroom
+Cloudroom Official entries use the same counts. SegmentDock finds each count in the SegmentDock
 Community `stats.json` file by the plugin id.
 
 Third-party marketplaces
 
 Anyone can host a marketplace manifest. Add one with its https manifest URL,
-with git:<url>[@<ref>] (cloudroom reads marketplace.json from the checkout), or with
-path:<directory> on the cloudroom server's machine:
+with git:<url>[@<ref>] (SegmentDock reads marketplace.json from the checkout), or with
+path:<directory> on the SegmentDock server's machine:
 
   room-cli marketplace add https://plugins.acme.dev/marketplace.json
   room-cli marketplace add git:github.com/acme/bb-marketplace@main
   room-cli marketplace add path:/work/acme-marketplace
 
-The manifest `name` is the marketplace identity. cloudroom refuses a duplicate name.
+The manifest `name` is the marketplace identity. SegmentDock refuses a duplicate name.
 The `bb-official` and `bb-community` names are reserved. You cannot add or
 remove them. A third-party marketplace can use manifest v1 or v2. A git or
 path marketplace reads icons
 from its checkout. An HTTPS marketplace resolves relative icon URLs against
 the manifest URL. The server fetches and serves all icons. The detail page
-loads screenshots from the URLs that the marketplace declares. cloudroom clones a
-git marketplace into a temporary checkout. cloudroom keeps only the validated
+loads screenshots from the URLs that the marketplace declares. SegmentDock clones a
+git marketplace into a temporary checkout. SegmentDock keeps only the validated
 manifest and icon bytes.
 
-cloudroom ignores unknown v2 fields, except in npm and git source objects. cloudroom rejects
+SegmentDock ignores unknown v2 fields, except in npm and git source objects. SegmentDock rejects
 unknown source keys because a source key changes the installed code.
 
 Install an entry of a specific marketplace with <entry-id>@<marketplace>:
@@ -422,7 +422,7 @@ Several matches fail and list the id@marketplace choices. Every other source
 form — Git repository URLs, path:, npm:, git:, builtin:, and path-like
 syntax — is unchanged and still bypasses catalog resolution.
 
-Before an install from a third-party marketplace, cloudroom resolves and
+Before an install from a third-party marketplace, SegmentDock resolves and
 shows the true source: the npm package with its range or dist-tag, or the git
 URL with its ref or semver range, its subdirectory, and the exact release tag
 and commit that range currently lands on. The confirmation names the
@@ -430,7 +430,7 @@ marketplace and the entry's author. `--yes` skips the prompt, not the
 resolution. The same disclosure appears in the app's install dialog, and
 Settings → Plugin marketplaces adds, refreshes, and removes marketplaces with
 the same server routes the CLI uses.
-The install must still match these confirmed source facts. cloudroom refuses the
+The install must still match these confirmed source facts. SegmentDock refuses the
 install when the listing or its resolved git commit changes after confirmation.
 
 Removing a marketplace never disturbs installed code. Each plugin it listed
@@ -469,14 +469,14 @@ repository's tags:
   room-cli plugin install git:github.com/acme/repo@semver:^1.2.0
   room-cli plugin install git:github.com/acme/repo@^1.2.0 --tag-prefix notes/
 
-cloudroom lists refs/tags, keeps the tags named [<tag-prefix>]vX.Y.Z that parse as
+SegmentDock lists refs/tags, keeps the tags named [<tag-prefix>]vX.Y.Z that parse as
 semver, and installs the highest one the range allows. Prereleases are
 excluded unless the range itself names one (^1.0.0-beta.1), exactly as for an
 npm range. Without --tag-prefix the tags are repository-wide (v1.2.3); with
 it they version one plugin of a repository (notes/v1.2.3).
 
-cloudroom records the tag it selected and the commit that tag pointed at. If that
-tag later points at another commit, cloudroom refuses to resolve it and names both
+SegmentDock records the tag it selected and the commit that tag pointed at. If that
+tag later points at another commit, SegmentDock refuses to resolve it and names both
 commits: a released version is not allowed to change under you. Remove and
 reinstall the plugin to accept the new commit.
 
@@ -488,7 +488,7 @@ version tags such as `v1` and `v1.2.3` are always the literal tag.
 
 `room-cli plugin search <query>` matches an id, name, description, category, or tag.
 It searches bb-official and each other registered marketplace. The output has a
-Category column. Status shows installed, compatible, or requires newer Cloudroom.
+Category column. Status shows installed, compatible, or requires newer SegmentDock.
 Install a bundled plugin by its bare name. Direct
 HTTP(S) Git repository URLs, `path:`, `npm:`, `git:`, and `builtin:`
 sources—and path-like syntax—continue to bypass official-plugin resolution.
@@ -497,12 +497,12 @@ Builds are automatic once installed. Git installs run `npm install`
 (lifecycle scripts disabled), then compile both bundles — so a git plugin may
 depend on third-party packages. node_modules is kept, because bundling cannot
 inline data files a dependency reads at runtime. A committed dist/ is always
-replaced by the bundles cloudroom builds. Path installs compile dist/ at install time
+replaced by the bundles SegmentDock builds. Path installs compile dist/ at install time
 from dependencies you have already installed. A build failure fails the
 install. npm packages must ship a metadata-validated prebuilt app or the
-install is refused. The server rebuilds source-built apps after a cloudroom upgrade.
+install is refused. The server rebuilds source-built apps after a SegmentDock upgrade.
 
-Cloudroom ships a pinned npm for plugin installation and updates; npm and Node do
+SegmentDock ships a pinned npm for plugin installation and updates; npm and Node do
 not need to be on PATH. Git sources still require `git`. Git installs use
 `--omit=dev --omit=optional --ignore-scripts`. Plugins may keep normal
 development dependencies in their manifests; npm resolves these but does not
@@ -511,14 +511,14 @@ Checking for updates does not install dependencies: a check reads the candidate'
 polling never resolves a dependency tree or builds. A candidate that fails to
 build is reported as available and fails when you apply it.
 
-cloudroom ships no build toolchain. The first time a git or path plugin is built on
-a machine, cloudroom downloads a pinned esbuild + Tailwind set into
+SegmentDock ships no build toolchain. The first time a git or path plugin is built on
+a machine, SegmentDock downloads a pinned esbuild + Tailwind set into
 `<dataDir>/plugins/toolchain-<versions>/` and reuses it afterwards. Installing
 a prebuilt npm plugin never triggers that download.
 
-To build a plugin yourself, run `room-cli plugin build` with Cloudroom
+To build a plugin yourself, run `room-cli plugin build` with SegmentDock
 installed. It talks to no server. Cache the toolchain directory in CI to skip
-the download on later runs. Only `room-cli plugin dev` needs a running Cloudroom, because
+the download on later runs. Only `room-cli plugin dev` needs a running SegmentDock, because
 it reloads the installed plugin after each rebuild.
 
 The backend half is prebuilt too: when a builtin/official/git/npm install ships
@@ -536,7 +536,7 @@ SDK subpath (`@get-bb/plugin-sdk/host`, `/provider-bridge`,
 `/provider-bridge/acp`, `/ai-services`) imported from server or host code is
 bundled from the plugin's own installed SDK, so a plugin that imports one
 needs the SDK as a real dependency; the build names the missing install
-rather than shipping an import cloudroom cannot serve.
+rather than shipping an import SegmentDock cannot serve.
 Path installs always load server.ts from source, so `room-cli plugin dev`/reload see
 edits immediately.
 
@@ -598,9 +598,9 @@ method/input/result inference. The server validates both schemas and rejects
 non-JSON results (including cyclic and non-finite values) with structured
 error codes. Components are vendored shadcn source the plugin owns (the
 shadcn model): `room-cli plugin new` pre-vendors a starter set into
-components/ui/ and `npx shadcn add @bb/<name>` pulls more from the Cloudroom
+components/ui/ and `npx shadcn add @bb/<name>` pulls more from the SegmentDock
 component registry (the full stock shadcn set, version-matched to the
-running Cloudroom via the pinned ref in components.json). Product capabilities are
+running SegmentDock via the pinned ref in components.json). Product capabilities are
 the exception: UrlLink renders a real anchor whose ordinary
 HTTP(S) activation uses the same client preference as first-party links while
 leaving app routes, modifiers, copying, unsupported schemes, and explicit
@@ -614,7 +614,7 @@ lazy context menu adds Open with, preferred-external, installed-app, and copy
 actions without reading the file or discovering editors on mount.
 experimental_ProviderModelPicker is the controlled
 `{ providerId, model, reasoningLevel, serviceTier? }` selector backed by the
-same catalog and picker as Cloudroom's composers; provider switches emit only after
+same catalog and picker as SegmentDock's composers; provider switches emit only after
 the target provider's verified defaults and capabilities resolve. Its optional
 `routing` targets a host or existing environment; `disabled` renders the same
 selection summary read-only. Tasks presets and Automations use this component
@@ -638,14 +638,14 @@ host's version — the scaffold declares all of them and `room-cli plugin types`
 repins them; never list one in dependencies, which would bundle a second copy —
 though source and diffs should go through the host's own
 experimental_SourceCode / experimental_Diff components rather than
-@pierre/diffs directly, so cloudroom owns patch normalization, syntax
+@pierre/diffs directly, so SegmentDock owns patch normalization, syntax
 highlighting, and the live code theme. A Diff caller that has loaded complete
 old/new UTF-8 file contents can pass them through
 `experimental_fullFileContents` to enable
-expand-context controls without exposing Pierre types. Cloudroom's original renderer
+expand-context controls without exposing Pierre types. SegmentDock's original renderer
 validates those paths and hunk lines before enabling expansion; a replacement
 that implements its own expansion must do the same.
-Everything else (zod included) bundles from the plugin's node_modules (`npm install` for authors; Cloudroom installs
+Everything else (zod included) bundles from the plugin's node_modules (`npm install` for authors; SegmentDock installs
 release packages with their declared production dependencies). A crashing slot collapses to a
 "plugin <id> crashed" chip without
 touching the rest of the app. Installed plugins and their declared settings
@@ -679,7 +679,7 @@ least `icon` or `logo.light`, `bb.server`
 (frontend entry), optional singular `bb.host` (full-trust Node entry run by
 targeted enrolled daemons), optional `bb.skills` (static skill directories auto-imported
 into agent threads unless filtered by `bb.agents.configure`; default
-`skills/`), `engines.room` (supported cloudroom range),
+`skills/`), `engines.room` (supported SegmentDock range),
 and optional `engines.bbPluginSdk` (the lowest plugin SDK you need, read as a
 floor rather than a ceiling; scaffold writes `">=0.4.3"` for SDK 0.4.3). Use
 `bb-plugin-hello` for the package name by
@@ -702,11 +702,11 @@ plugin-relative `.css` file and optional `codeTheme` is
 VS Code theme `.json`). Loaded plugin palettes appear in Settings →
 Appearance and `room-cli theme list`; their selectable id is
 `plugin:<plugin-id>:<theme-id>`. Disabling or removing the owning plugin
-makes cloudroom fall back to the default palette.
+makes SegmentDock fall back to the default palette.
 
 Branding is explicit. Declare `bb.branding.icon` as either the plugin's
-canonical Cloudroom icon name or a plugin-relative compact SVG such as
-`./assets/icon.svg`. Cloudroom validates and hash-serves path-shaped SVGs, then
+canonical SegmentDock icon name or a plugin-relative compact SVG such as
+`./assets/icon.svg`. SegmentDock validates and hash-serves path-shaped SVGs, then
 renders them as masks that inherit the surrounding text color. Compact chrome
 prefers the manifest icon, then a contribution's local icon hint, and finally
 Zap. Roomy surfaces reuse the same icon when no logo override is declared.
@@ -717,11 +717,11 @@ Logo paths must be plugin-relative `.svg`, `.png`, or `.webp` files.
 `room-cli plugin build` refuses an SVG logo that carries a script vector (a
 `script`, `handler` or `listener` element, an `on*` attribute, or a
 `javascript:` href) and takes any other tool export as-is; install and load
-never refuse a logo, and every SVG cloudroom serves carries `nosniff` and a
+never refuse a logo, and every SVG SegmentDock serves carries `nosniff` and a
 `default-src 'none'` CSP. Root logo files are not auto-detected, and a dark
 logo requires a light logo. Logo-only
 manifests remain supported for compatibility, so at least an icon or light logo
-is required. Do not duplicate the same artwork across fields. Cloudroom rejects nulls,
+is required. Do not duplicate the same artwork across fields. SegmentDock rejects nulls,
 empty strings, missing or escaping assets, and unsupported extensions. Reload
 the plugin to pick up branding changes.
 
@@ -731,8 +731,8 @@ The backend entry default-exports a factory receiving the full plugin API:
   export default async function plugin(bb: BbPluginApi) { ... }
 
 The import is type-only and erased at load; the scaffold depends on the npm
-package @get-bb/plugin-sdk, pinned to this Cloudroom's exact SDK version, so
-`npm install && npx tsc --noEmit` typechecks anywhere — no cloudroom checkout
+package @get-bb/plugin-sdk, pinned to this SegmentDock's exact SDK version, so
+`npm install && npx tsc --noEmit` typechecks anywhere — no SegmentDock checkout
 needed. The full API lands at
 node_modules/@get-bb/plugin-sdk/bundled-types/bb-plugin-sdk.d.ts (plus
 -app.d.ts and -host.d.ts): ordinary readable declarations, not a minified
@@ -743,7 +743,7 @@ works for existing entries. Run `room-cli plugin migrate` before adding `bb.host
 the `/host` and `/testing/host` declaration subpaths are available; migration
 shows every change and asks first.
 The SDK surface grows every release, so `room-cli plugin types` syncs a plugin to
-the running Cloudroom — repinning the SDK devDependency and the shimmed packages'
+the running SegmentDock — repinning the SDK devDependency and the shimmed packages'
 type-only devDependencies, or rewriting types/ for a plugin that still
 vendors them. Run it in a cloned or older plugin, and `room-cli
 plugin types --check` in CI. `room-cli plugin build` and `room-cli plugin dev` keep a
@@ -753,7 +753,7 @@ one line each — bb.log (plugin-scoped logger behind `room-cli plugin logs`);
 bb.settings.define (declarative settings incl. secrets, editable via
 `room-cli plugin config`); bb.storage.kv (JSON rows ≤256KB) and
 bb.storage.database()+migrate (the plugin's own database); bb.sdk (the full
-Cloudroom SDK — handlers/services only, not the factory; spawned threads are
+SegmentDock SDK — handlers/services only, not the factory; spawned threads are
 attributed to the plugin; `visibility: "hidden"` creates directly addressable
 background workers omitted from sidebar organization and unread/pending
 favicon attention, with other behavior unchanged; a child thread inherits
@@ -831,7 +831,7 @@ Contributed commands may accept `--stdin`: the calling CLI transfers up to
 256 KiB of multiline text as `--input-text`, without reading server-local files.
 The existing `--<flag>-stdin` form still accepts one line.
 
-Modal image debugging: `room-cli modal image build [--json]` prepares the saved image; `room-cli modal sandbox run [--json]` starts a 30-minute standalone sandbox; `room-cli modal sandbox exec ID [--json] -- COMMAND...` runs a command (60-second timeout); `room-cli modal sandbox stop ID [--json]` cleans up. These debug sandboxes skip Cloudroom enrollment, clone and setup. Logs are returned after the build finishes.
+Modal image debugging: `room-cli modal image build [--json]` prepares the saved image; `room-cli modal sandbox run [--json]` starts a 30-minute standalone sandbox; `room-cli modal sandbox exec ID [--json] -- COMMAND...` runs a command (60-second timeout); `room-cli modal sandbox stop ID [--json]` cleans up. These debug sandboxes skip SegmentDock enrollment, clone and setup. Logs are returned after the build finishes.
 
 ## Inspect plugin RPC
 

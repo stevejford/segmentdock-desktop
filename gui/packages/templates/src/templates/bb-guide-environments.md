@@ -1,6 +1,6 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Environments
+title: SegmentDock Guide — Environments
 summary: Command reference for environment setup, inspection, commits, and merges.
 intent: Provide complete environment command documentation for agents.
 editingNotes: Keep flags accurate against the CLI implementation.
@@ -16,12 +16,12 @@ Making your repo work with bb:
 
   If the default environment plugin is disabled or missing, creation fails
   before inserting a thread. Enable the plugin or explicitly choose another
-  environment; Cloudroom does not silently replace an isolated worktree with a checkout.
+  environment; SegmentDock does not silently replace an isolated worktree with a checkout.
   Host-dependent preflight checks require the selected machine to be connected.
   Directory switching creates a core-owned attachment with no provider identity.
 
-  Commit a .bb-env-setup.sh script at the repo root when new cloudroom worktrees need
-  repo-specific setup. After cloudroom creates a new managed worktree environment, it
+  Commit a .bb-env-setup.sh script at the repo root when new SegmentDock worktrees need
+  repo-specific setup. After SegmentDock creates a new managed worktree environment, it
   looks for .bb-env-setup.sh inside that new workspace. If the file is absent,
   provisioning continues with no error.
 
@@ -29,10 +29,10 @@ Making your repo work with bb:
   files, so an untracked .bb-env-setup.sh in your source checkout will not be
   present and will not run.
 
-  Cloudroom runs the hook as `env bash .bb-env-setup.sh` with cwd set to the new
+  SegmentDock runs the hook as `env bash .bb-env-setup.sh` with cwd set to the new
   workspace. POSIX shell setup scripts are not supported on Windows. The hook
   inherits the host daemon's sanitized environment: NODE_ENV and every BB_*
-  variable are removed, and cloudroom does not inject ROOM_PROJECT_ID, ROOM_ENVIRONMENT_ID,
+  variable are removed, and SegmentDock does not inject ROOM_PROJECT_ID, ROOM_ENVIRONMENT_ID,
   or BB_SOURCE_PATH.
 
   Core admits and claims the path before hooks, and runs hooks only
@@ -41,7 +41,7 @@ Making your repo work with bb:
   operation while the daemon remains alive. Hook state is held only in daemon
   memory; a daemon restart leaves an interrupted hook outcome unknown.
 
-  A non-zero exit, timeout, signal, or cancellation fails provisioning and Cloudroom
+  A non-zero exit, timeout, signal, or cancellation fails provisioning and SegmentDock
   removes the new worktree after confirming the script has stopped. An unknown
   hook outcome blocks automatic cleanup and requires inspection before recovery.
   Keep optional setup steps non-fatal inside the
@@ -50,14 +50,14 @@ Making your repo work with bb:
   ".bb-env-setup.sh failed", or ".bb-env-setup.sh cancelled".
 
   Commit a .bb-env-teardown.sh script at the repo root when setup creates
-  resources outside the managed worktree. Cloudroom runs the hook as
+  resources outside the managed worktree. SegmentDock runs the hook as
   `env bash .bb-env-teardown.sh` from the worktree before it removes the
   worktree. The hook receives the same sanitized environment as the setup
   hook, and stdin is closed.
 
   Teardown has a separate 15-minute timeout. A non-zero exit, timeout, or
-  signal reports failure in the destroy transcript, but cloudroom removes the
-  worktree after script termination. If transport fails, cloudroom cancels the hook
+  signal reports failure in the destroy transcript, but SegmentDock removes the
+  worktree after script termination. If transport fails, SegmentDock cancels the hook
   and confirms its process group has stopped before releasing the workspace.
   An unreachable daemon leaves cleanup pending for retry. If the daemon no
   longer knows the hook, cleanup remains blocked with an explicit unknown-outcome
@@ -67,7 +67,7 @@ Making your repo work with bb:
   New worktrees do not contain untracked files such as .env.local. To copy
   them from the source checkout, commit a .worktreeinclude file at the repo
   root. It uses gitignore syntax: one pattern per line, # for comments, ! to
-  negate an earlier pattern. cloudroom copies each untracked file in the source
+  negate an earlier pattern. SegmentDock copies each untracked file in the source
   checkout that matches a pattern:
 
     .env
@@ -75,10 +75,10 @@ Making your repo work with bb:
     !.env.example
     certs/
 
-  cloudroom copies files only. It follows no symlinks, and it replaces nothing that
+  SegmentDock copies files only. It follows no symlinks, and it replaces nothing that
   the worktree already has. The copy runs after `git worktree add` and before
   .bb-env-setup.sh, so the setup script can read the copied files. A pattern
-  that matches nothing, or a file cloudroom cannot read, is reported in the
+  that matches nothing, or a file SegmentDock cannot read, is reported in the
   provisioning transcript and does not fail provisioning.
 
   Large directories such as node_modules are copied file by file. Install
@@ -176,9 +176,9 @@ Every inspection command accepts an arbitrary environment ID and supports
 prints UTF-8 content directly and labels base64 binary content; diff and patch
 truncation markers are preserved.
 
-Remote access (cloudroom connect):
+Remote access (SegmentDock connect):
 
-  Expose this cloudroom server at <handle>.getbb.app so you can reach it from any
+  Expose this SegmentDock server at <handle>.getbb.app so you can reach it from any
   browser. Claim a handle at https://getbb.app, copy the connect command it
   generates, then run it here to
   pair:
@@ -187,22 +187,22 @@ Remote access (cloudroom connect):
     --code <code>          One-time pairing code from the dashboard
     --server <url>         https://<handle>.getbb.app (from the dashboard)
 
-  Pairing returns immediately: the Cloudroom SERVER redeems the code, stores the
-  credential, and holds the tunnel itself — so it stays up as long as Cloudroom is
+  Pairing returns immediately: the SegmentDock SERVER redeems the code, stores the
+  credential, and holds the tunnel itself — so it stays up as long as SegmentDock is
   running and reconnects on restart (no foreground process).
 
   In a source checkout, `pnpm dev` automatically points the unpaired Connect
   settings and code-only pairing at that worktree's local Cloud origin through
   `BB_DEV_CONNECT_BASE_URL`. Explicit `--server` and `--base-url` targets still
-  win, so the dev cloudroom can also pair with getbb.app.
+  win, so the dev SegmentDock can also pair with getbb.app.
 
   room-cli connect status                       Show the server's connect status
   room-cli connect off                          Disconnect and forget the pairing
   room-cli connect expose <port> [--host <name-or-id>]    Share a host's HTTP port
   room-cli connect unexpose <port> [--host <name-or-id>]  Stop sharing on that host
   room-cli connect shares [--host <name-or-id>]           List that host's shares
-  room-cli connect servers                      List every Cloudroom server on this account (handle, url, live)
-  room-cli connect machine-code                 Mint a one-time code that pairs the cloudroom mobile app
+  room-cli connect servers                      List every SegmentDock server on this account (handle, url, live)
+  room-cli connect machine-code                 Mint a one-time code that pairs the SegmentDock mobile app
                                           (needs the mobileApp experiment)
 
   Port sharing works from threads on any enrolled host. In a thread,
@@ -218,7 +218,7 @@ Remote access (cloudroom connect):
   `room-cli connect status` shows all shares with host + URL. `shares --json` returns
   the resolved `host` and rows with `hostId`, `hostName`, `port`, and `url`.
 
-  The cloudroom mobile app pairs with a paired cloudroom through cloudroom connect. Turn on the
+  The SegmentDock mobile app pairs with a paired SegmentDock through SegmentDock connect. Turn on the
   `mobileApp` experiment first (`room-cli settings experiment mobileApp true`, or
   Settings → Experiments → Mobile app); the surfaces below stay hidden without
   it. Settings → Remote access → Add mobile device shows a QR code plus the code as text;
@@ -242,9 +242,9 @@ Explicit environment or project deletion bypasses the retirement grace, includin
 
 `room-cli environment providers --project <id>` omits providers whose declared requirements are unmet on every persistent machine, and reports each provider's `machineAvailability` per machine in `--json`. Add `--machine <id>` to scope structural eligibility to that machine and print its availability: `available`, `setup-required`, `unavailable` with the plugin's reason, or `unknown` while the background probe has not answered. Listing never waits on a machine; probes run in the background, are cached for ten minutes per project and machine, and are checked afresh for the selected provider and machine during thread creation.
 
-Cloudroom source checkout startup
+SegmentDock source checkout startup
 
-  In the Cloudroom repository, `pnpm start:worktree` prepares and serves production
+  In the SegmentDock repository, `pnpm start:worktree` prepares and serves production
   artifacts using stable checkout-specific dev data and ports (no Vite).
   Add `--dryrun` to `pnpm start` or `pnpm start:worktree` to prepare through
   Turbo, print resolved paths/ports, and exit. It does not launch services,

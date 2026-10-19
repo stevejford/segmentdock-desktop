@@ -1,11 +1,11 @@
 ---
 kind: instruction
-title: Cloudroom Guide Overview
-summary: System overview and chapter index for the Cloudroom CLI guide.
-intent: Orient agents to cloudroom core concepts and help them find the right guide chapter.
+title: SegmentDock Guide Overview
+summary: System overview and chapter index for the SegmentDock CLI guide.
+intent: Orient agents to SegmentDock core concepts and help them find the right guide chapter.
 editingNotes: Keep this concise. Concepts only — command details belong in chapter files.
 ---
-Cloudroom is an agent orchestration tool for managing multiple agents.
+SegmentDock is an agent orchestration tool for managing multiple agents.
 
 Core concepts:
 
@@ -23,15 +23,15 @@ Context variables set automatically inside a thread environment:
 - ROOM_PROJECT_ID — current project
 - ROOM_THREAD_ID — current thread
 - ROOM_ENVIRONMENT_ID — current environment
-- ROOM_CLI — absolute path to Cloudroom's daemon-managed `room-cli` executable; `room-cli` re-execs to this path when needed. Official BB is separate.
+- ROOM_CLI — absolute path to SegmentDock's daemon-managed `room-cli` executable; `room-cli` re-execs to this path when needed. Official BB is separate.
 
 Run `room-cli status` to see your current context (resolved project and thread IDs).
-It also warns when an enabled plugin is not running (incompatible after a Cloudroom
+It also warns when an enabled plugin is not running (incompatible after a SegmentDock
 upgrade, failed to load, or missing); run `room-cli plugin list` for the detail.
 
 All commands support --json for machine-readable output.
 
-To make a repo work with cloudroom worktrees, run `room-cli guide environments` for the
+To make a repo work with SegmentDock worktrees, run `room-cli guide environments` for the
 repo-level `.bb-env-setup.sh` and `.bb-env-teardown.sh` hooks. Run `room-cli guide
 agent-configuration` for the data-dir and workspace files that customize agent
 behavior.
@@ -49,5 +49,5 @@ Run `room-cli guide <chapter>` for command details:
   customization        Theming the app palette, settings, mobile push
                        notifications
   plugins              Installing plugins, plugin marketplaces, and their
-                       contributed cloudroom commands
+                       contributed SegmentDock commands
   automations          Loops: scheduling, editing, and reviewing recurring or one-shot work

@@ -1,15 +1,15 @@
 ---
 kind: instruction
-title: Cloudroom Guide — Machines
+title: SegmentDock Guide — Machines
 summary: Command reference for listing and targeting execution machines.
 intent: Explain execution-machine discovery and selection from the CLI.
 editingNotes: Keep the user-facing noun machine; internal APIs and types use Host.
 ---
 
-Cloudroom account
+SegmentDock account
 
-Settings → Machines → Cloudroom account connects the existing VM directly to the
-Rust core. Do not add that VM as a native machine or configure a remote cloudroom server.
+Settings → Machines → SegmentDock account connects the existing VM directly to the
+Rust core. Do not add that VM as a native machine or configure a remote SegmentDock server.
 `room-cli cloud sign-in --project ID` prints its browser confirmation link;
 `room-cli cloud status --json` reports account identity and readiness.
 `room-cli cloud cancel` cancels pending login. `room-cli cloud logout` removes local
@@ -31,14 +31,14 @@ host is a machine, including existing machines enrolled with the built-in
 or from the composer machine picker.
 
 The server listens on loopback by default. Remote execution machines need
-a server access provider: paired Cloudroom Connect, or a configured direct URL reachable
+a server access provider: paired SegmentDock Connect, or a configured direct URL reachable
 from the target, such as a private Tailscale Serve URL. A configured URL alone
 does not prove reachability.
 
-The Settings installer first uses the exact `bb-app` tarball served by that Cloudroom
+The Settings installer first uses the exact `bb-app` tarball served by that SegmentDock
 server at `/install/bb-app.tgz`. If that download fails, installation stops with
 an error; it never falls back to npm or another installed bb-app. npm installs bb-app under this
-machine enrollment's cloudroom data directory, so the installer needs neither `sudo`
+machine enrollment's SegmentDock data directory, so the installer needs neither `sudo`
 nor a global npm configuration. Installed launchd/systemd services pass
 `--auto-update`. On a newer server protocol mismatch, the daemon downloads that
 same artifact, updates its private install, and exits for the service manager to
@@ -123,7 +123,7 @@ provider teardown failed.
 
 Updates commands
 
-One consolidated view of Cloudroom and provider CLI updates across machines — the
+One consolidated view of SegmentDock and provider CLI updates across machines — the
 CLI counterpart of Settings → Updates and the sidebar Updates badge.
 
 room-cli updates [status] Show bb-app and provider CLI update
@@ -135,7 +135,7 @@ install/update, one at a time
 --machine <id-or-name> Limit to one machine
 --json Print per-target results as JSON
 
-`room-cli updates apply` covers provider CLIs only. Update Cloudroom itself by
+`room-cli updates apply` covers provider CLIs only. Update SegmentDock itself by
 relaunching the desktop app or downloading it from https://www.cloudroom.dev;
 connected daemons then follow the server version automatically.
 
@@ -205,7 +205,7 @@ primitives; `room-cli machine remove` asks the server to remove the provider res
 They verify the canonical installer-owned directory, enrolled identity, and
 service or process ownership before acting. Stop and uninstall safely succeed
 when no matching installation exists; start requires an installation. They
-refuse the default Cloudroom data directory. Stopping a daemon is distinct from
+refuse the default SegmentDock data directory. Stopping a daemon is distinct from
 `room-cli machine suspend`, which invokes provider suspension and polls until the machine
 is paused. `room-cli machine resume` likewise waits for provider restore and bootstrap.
 
@@ -242,7 +242,7 @@ never. `status` and `cost` show live inventory and estimates; all accept `--json
 Powered-off droplets still bill; snapshot storage bills per GB. See
 https://docs.digitalocean.com/products/droplets/details/pricing/ and
 https://docs.digitalocean.com/products/snapshots/details/pricing/ . Configure a
-weekday schedule from the plugin settings or CLI on an always-on Cloudroom server.
+weekday schedule from the plugin settings or CLI on an always-on SegmentDock server.
 The latest missed action within eight days runs after recovery; busy sleep
 retries each minute until superseded. See the plugin skill for DST and cleanup.
 
@@ -262,7 +262,7 @@ Existing machines
 
 `room-cli machine create --provider manual` waits for a private enrollment command,
 prints it once, and follows the host until the daemon connects. Run that command on the target
-machine; it installs cloudroom if needed. Server access is resolved through the selected
+machine; it installs SegmentDock if needed. Server access is resolved through the selected
 default access provider, just like SSH or cloud machines. `--no-wait` returns the
 creating host ID. The CLI prints the enrollment command and its expiry while it
 follows. This command is built transiently from the in-memory pending bundle;

@@ -1,6 +1,6 @@
 ---
 kind: instruction
-title: Cloudroom Guide Loops
+title: SegmentDock Guide Loops
 summary: Command reference for scheduled agent and script work (Loops).
 intent: Help agents create, edit, inspect, run, and review loops through the CLI.
 ---
