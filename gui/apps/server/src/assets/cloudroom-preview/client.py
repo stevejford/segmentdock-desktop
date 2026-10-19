@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Independent localhost previews and Mac access. Standard-library control client; OpenSSH (VMs) or HTTPS tunnels (sandboxes)."""
+"""Independent localhost previews and workstation access. Standard-library control client; OpenSSH (VMs) or HTTPS tunnels (sandboxes)."""
 import argparse
 import base64
 import concurrent.futures
 import contextlib
+import ctypes
+import errno
 import fcntl
 import http.client
 import hashlib
@@ -22,6 +24,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -570,6 +573,64 @@ def deliver(post, result):
     post(result)
 
 
+@contextlib.contextmanager
+def read_only_command(shell, folder):
+    if sys.platform == 'darwin':
+        yield ['/usr/bin/sandbox-exec', '-p', READ_ONLY, *shell], ()
+        return
+    if sys.platform != 'linux' or not os.access('/usr/bin/bwrap', os.X_OK):
+        raise PermissionError('Read-only workstation access needs bubblewrap and libseccomp on Linux.')
+    class Argument(ctypes.Structure):
+        _fields_ = [('arg', ctypes.c_uint), ('op', ctypes.c_uint), ('a', ctypes.c_uint64), ('b', ctypes.c_uint64)]
+    try:
+        library = ctypes.CDLL('libseccomp.so.2', use_errno=True)
+        library.seccomp_init.argtypes = [ctypes.c_uint32]; library.seccomp_init.restype = ctypes.c_void_p
+        library.seccomp_release.argtypes = [ctypes.c_void_p]
+        library.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]; library.seccomp_syscall_resolve_name.restype = ctypes.c_int
+        library.seccomp_rule_add_array.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint, ctypes.POINTER(Argument)]
+        library.seccomp_export_bpf.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        policy = library.seccomp_init(0x7fff0000)
+        if not policy:
+            raise OSError('Cannot initialize syscall protection')
+        try:
+            def deny(name, argument=None):
+                number = library.seccomp_syscall_resolve_name(name.encode())
+                if number < 0:
+                    if name in ('open', 'openat', 'openat2', 'io_uring_setup', 'io_uring_enter', 'io_uring_register', 'socket', 'socketpair'):
+                        raise OSError('Required syscall protection is unavailable')
+                    return
+                comparison = ctypes.pointer(argument) if argument is not None else None
+                if library.seccomp_rule_add_array(policy, 0x00050000 | errno.EPERM, number, int(argument is not None), comparison) != 0:
+                    raise OSError('Cannot install syscall protection')
+            for name in ('creat', 'openat2', 'io_uring_setup', 'io_uring_enter', 'io_uring_register',
+                         'socket', 'socketpair', 'connect', 'bind', 'listen', 'accept', 'accept4', 'sendto', 'sendmsg', 'sendmmsg',
+                         'ioctl', 'flock', 'mount', 'umount2', 'pivot_root', 'fsopen', 'fsconfig', 'fsmount', 'fspick', 'move_mount', 'mount_setattr', 'open_tree',
+                         'setns', 'unshare', 'clone3', 'ptrace', 'process_vm_readv', 'process_vm_writev', 'pidfd_open', 'pidfd_getfd',
+                         'bpf', 'perf_event_open', 'userfaultfd', 'keyctl', 'add_key', 'request_key', 'reboot'):
+                deny(name)
+            for name, index in (('open', 1), ('openat', 2)):
+                for flag in (os.O_WRONLY, os.O_RDWR, os.O_CREAT, os.O_TRUNC, os.O_APPEND, getattr(os, 'O_TMPFILE', 0)):
+                    if flag:
+                        deny(name, Argument(index, 7, flag, flag))
+            for flag in (0x00020000, 0x02000000, 0x04000000, 0x08000000, 0x10000000, 0x20000000, 0x40000000):
+                deny('clone', Argument(0, 7, flag, flag))
+            for operation in (fcntl.F_SETLK, fcntl.F_SETLKW, getattr(fcntl, 'F_OFD_SETLK', 37), getattr(fcntl, 'F_OFD_SETLKW', 38), getattr(fcntl, 'F_SETLEASE', 1024), getattr(fcntl, 'F_NOTIFY', 1026)):
+                deny('fcntl', Argument(1, 4, operation, 0))
+            with tempfile.TemporaryFile() as rules:
+                if library.seccomp_export_bpf(policy, rules.fileno()) != 0:
+                    raise OSError('Cannot export syscall protection')
+                rules.seek(0)
+                yield ['/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--cap-drop', 'ALL',
+                       '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/run', '--tmpfs', '/var/tmp',
+                       '--setenv', 'TMPDIR', '/tmp', '--setenv', 'XDG_RUNTIME_DIR', '/tmp',
+                       '--unsetenv', 'DBUS_SESSION_BUS_ADDRESS', '--unsetenv', 'DBUS_SYSTEM_BUS_ADDRESS', '--unsetenv', 'SSH_AUTH_SOCK',
+                       '--chdir', str(folder), '--seccomp', str(rules.fileno()), '--', *shell], (rules.fileno(),)
+        finally:
+            library.seccomp_release(policy)
+    except (OSError, AttributeError) as error:
+        raise PermissionError('Read-only workstation protection is unavailable; the command did not run.') from error
+
+
 class MacJobs:
     """Mac access (ADR 0113, levels in ADR 0186): run commands from the user's cloud agents as this user, only while enabled."""
     def __init__(self, folder):
@@ -593,32 +654,49 @@ class MacJobs:
                 warnings += f"Warning: {len(command) - 600:,} more characters of this command are not shown, and will also run.\n\n"
             if stdin:
                 warnings += f"Warning: the command also reads {stdin:,} bytes of input that are not shown.\n\n"
-            text = f"A cloud agent wants to change your Mac.\n\n{warnings}Folder: {job.get('cwd') or '~'}\n\n{command[:600]}"
-            process = subprocess.Popen(['/usr/bin/osascript', '-e', ASK, text, 'Deny' if warnings else 'Allow'], stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-            with self.lock:
-                self.running[job['id']] = process
-            answer = process.communicate()[0].strip()
-            with self.lock:
-                self.running.pop(job['id'], None)
+            text = f"A cloud agent wants to change your workstation.\n\n{warnings}Folder: {job.get('cwd') or '~'}\n\n{command[:600]}"
+            if sys.platform == 'darwin':
+                command = ['/usr/bin/osascript', '-e', ASK, text, 'Deny' if warnings else 'Allow']
+            elif sys.platform == 'linux':
+                command = ['/usr/bin/zenity', '--list', '--radiolist', '--title=SegmentDock workstation access', '--no-markup',
+                           '--text=' + text, '--column=Select', '--column=Permission', '--print-column=2', '--timeout=300',
+                           '--width=650', '--height=480', '--ok-label=Continue', '--cancel-label=Deny',
+                           'TRUE', 'Deny', 'FALSE', 'Allow', 'FALSE', 'Allow for this thread']
+            else:
+                return False
+            process = None
+            try:
+                process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True, close_fds=True)
+                with self.lock:
+                    self.running[job['id']] = process
+                answer = process.communicate(timeout=310)[0].strip()
+                if process.returncode != 0:
+                    return False
+            except (OSError, subprocess.TimeoutExpired):
+                if process is not None:
+                    process.kill(); process.communicate()
+                return False
+            finally:
+                with self.lock:
+                    self.running.pop(job['id'], None)
             if answer == 'Allow for this thread':
                 self.trusted.add(core.key)
             return answer in ('Allow', 'Allow for this thread')
 
-    def refusal(self, core, job):
+    def refusal(self, core, job, level=None):
         """Why this job may not run as asked, or None. Everything else that is not full access runs read-only."""
-        level = mac_level(self.enabled() or {})
+        level = mac_level(self.enabled() or {}) if level is None else level
         if level == 'off':
-            return 'Mac access is off.'
-        if level == 'full' or not job.get('write') and sys.platform == 'darwin' and level in ('read-only', 'ask'):
+            return 'Workstation access is off.'
+        if level == 'full' or not job.get('write') and sys.platform in ('darwin', 'linux') and level in ('read-only', 'ask'):
             return None
-        if sys.platform != 'darwin':
-            return 'Read-only and Ask first Mac access need macOS. The user can switch Mac access to Full in the Cloudroom sidebar.'
+        if sys.platform not in ('darwin', 'linux'):
+            return 'Read-only and Ask first workstation access are unavailable on this operating system.'
         if level == 'read-only':
-            return 'Mac access is Read-only, so this command cannot change the Mac. The user can switch it to Ask first or Full in the Cloudroom sidebar.'
+            return 'Workstation access is Read-only, so this command cannot change the workstation. Switch it to Ask first or Full in the sidebar.'
         if level == 'ask' and self.approve(core, job):
             return None
-        return 'The user did not approve this command on their Mac. Do not retry it unless they ask you to.'
+        return 'The user did not approve this command on their workstation. Do not retry it unless they ask you to.'
 
     def serve(self):
         """One job stream per reachable core: the VM's, and each awake sandbox's while it stays awake."""
@@ -682,8 +760,9 @@ class MacJobs:
                 time.sleep(1)
         result = {'state': 'done', 'code': 127, 'stdout': '', 'stderr': '', 'truncated': False}
         # Core may have taken a confirmation whose reply was lost, so it still gets this result instead of waiting forever.
-        refused = self.refusal(core, job) if confirmed else 'The Mac could not confirm this command with the cloud, so it did not run. Try again.'
-        sandboxed = not refused and not job.get('write') and mac_level(self.enabled() or {}) != 'full'
+        level = mac_level(self.enabled() or {})
+        refused = self.refusal(core, job, level) if confirmed else 'The workstation could not confirm this command with the cloud, so it did not run. Try again.'
+        sandboxed = not refused and not job.get('write') and level != 'full'
         shell = [pwd.getpwuid(os.getuid()).pw_shell or '/bin/zsh', '-lc', job['command']]
         try:
             if refused:
@@ -693,8 +772,11 @@ class MacJobs:
                 if job['id'] in self.cancelled:
                     self.cancelled.discard(job['id'])
                     raise PermissionError('The agent stopped this command before it started, so it did not run.')
-                process = subprocess.Popen(['/usr/bin/sandbox-exec', '-p', READ_ONLY, *shell] if sandboxed else shell, cwd=folder,
-                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                if mac_level(self.enabled() or {}) != level or level == 'off' or job.get('write') and level == 'read-only':
+                    raise PermissionError('Workstation access no longer permits this command.')
+                with read_only_command(shell, folder) if sandboxed else contextlib.nullcontext((shell, ())) as (command, descriptors):
+                    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                               start_new_session=True, close_fds=True, pass_fds=descriptors)
                 self.running[job['id']] = process
         except OSError as error:
             result['code'] = 126 if isinstance(error, PermissionError) else 127
@@ -718,8 +800,8 @@ class MacJobs:
             with self.lock:
                 self.running.pop(job['id'], None)
             if sandboxed and result['code'] and b'not permitted' in output['stderr'].lower():
-                output['stderr'] += (b'\nCloudroom: Mac access is Read-only, so commands cannot change the Mac.\n' if mac_level(self.enabled() or {}) == 'read-only'
-                                     else b'\nCloudroom: this ran read-only. To change the Mac, rerun with `room-cli mac run --write ...`; the user approves it first.\n')
+                output['stderr'] += (b'\nSegmentDock: Workstation access is Read-only, so commands cannot change the workstation.\n' if mac_level(self.enabled() or {}) == 'read-only'
+                                     else b'\nSegmentDock: this ran read-only. To change the workstation, rerun with `room-cli mac run --write ...`; the user approves it first.\n')
             result['truncated'] = any(len(value) > MAC_LIMIT for value in output.values())
             result.update({name: bytes(value[:MAC_LIMIT]).hex() for name, value in output.items()})
         # The result survives disconnects: retry until the VM accepts it, forgets the job, or an hour passes.
