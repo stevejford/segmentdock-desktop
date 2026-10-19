@@ -1076,6 +1076,15 @@ class CloudroomService {
     return getThreadExecutionOverride(this.deps.db, threadId)?.reasoningLevelOverride ?? commandReasoning(this.prompts(threadId).at(-1)?.input ?? "") ?? saved.reasoning;
   }
 
+  async threadState(threadId: string) {
+    const saved = binding(this.deps.db, threadId);
+    if (!saved) return null;
+    const sandbox = sandboxThread(saved.coreUrl);
+    const quotaRecovery = sandbox ? await this.sandboxes.quotaRecovery(sandbox) : null;
+    const status = this.threadStatus(threadId);
+    return status ? { ...status, quotaRecovery } : null;
+  }
+
   threadStatus(threadId: string) {
     const saved = binding(this.deps.db, threadId);
     if (!saved) return null;

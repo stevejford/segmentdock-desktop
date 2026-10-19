@@ -406,7 +406,7 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
   });
   app.get("/api/v1/cloudroom/threads/:id", async (context) => {
     const id = context.req.param("id");
-    const status = cloudroom(deps).threadStatus(id);
+    const status = await cloudroom(deps).threadState(id);
     const thread = getThread(deps.db, id);
     if (!status || !thread) return context.json(null);
     return context.json(status);

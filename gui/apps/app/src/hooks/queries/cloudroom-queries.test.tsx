@@ -4,11 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
-import { cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace } from "./cloudroom-queries";
+import { cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace, useCloudroomThread } from "./cloudroom-queries";
 
 vi.mock("@/lib/sdk", () => ({ sdk: { cloudroom: { threadWorkspace: vi.fn() } } }));
 const clients: QueryClient[] = [];
-afterEach(() => { cleanup(); clients.forEach(client => client.clear()); clients.length = 0; vi.resetAllMocks(); });
+afterEach(() => { cleanup(); clients.forEach(client => client.clear()); clients.length = 0; vi.resetAllMocks(); vi.unstubAllGlobals(); });
 function mount(enabled = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -49,4 +49,22 @@ it("keeps an unavailable core distinct from an empty folder", async () => {
   vi.mocked(sdk.cloudroom.threadWorkspace).mockResolvedValue({ path: "/code/project", branch: null, head: null });
   await act(() => hook.result.current.refetch());
   await waitFor(() => expect(hook.result.current.isError).toBe(false));
+});
+
+it("reads quota metadata additively while retaining the original model and usable legacy thread state", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const legacy = { sessionId: "cr_same", paused: false, model: "gpt-6.1-sol", reasoning: "medium", error: null, pendingDelivery: 0 };
+  let value: unknown = legacy;
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(value)));
+  const hook = renderHook(() => useCloudroomThread("thread", true), { wrapper });
+  await waitFor(() => expect(hook.result.current.data).toMatchObject(legacy));
+  expect(hook.result.current.data?.quotaRecovery).toBeUndefined();
+  value = { ...legacy, quotaRecovery: { state: "pending", issue: "Saving this sandbox before account recovery" } };
+  await act(() => hook.result.current.refetch());
+  await waitFor(() => expect(hook.result.current.data).toMatchObject({ ...legacy, quotaRecovery: { state: "pending" } }));
+  value = { ...legacy, quotaRecovery: { state: "unsupported", issue: "Malformed advisory field" } };
+  await act(() => hook.result.current.refetch());
+  await waitFor(() => expect(hook.result.current.data).toMatchObject({ ...legacy, quotaRecovery: null }));
+  expect(hook.result.current.isError).toBe(false);
 });

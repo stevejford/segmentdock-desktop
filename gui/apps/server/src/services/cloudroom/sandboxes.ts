@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import type { HostDaemonContributedEnvEntry } from "@cloudroom/host-daemon-contract";
 import { findCliExecutable } from "@cloudroom/process-utils";
-import { rawThreadIdSchema } from "@cloudroom/domain";
+import { cloudQuotaRecoverySchema, rawThreadIdSchema } from "@cloudroom/domain";
 import matter from "gray-matter";
 import { z } from "zod";
 import { hasSupportedFrontmatterDelimiter } from "../skills/injected-skills.js";
@@ -35,6 +35,7 @@ const awakeSchema = z.object({
   sandboxes: z.array(z.object({ thread: z.string(), origin: z.string().url(), token: z.string() })),
   runs: z.array(runSchema).catch([]).default([]),
   recheck_ms: z.number().int().min(1_000).max(3_600_000).catch(60_000),
+  quotaRecoveries: z.array(cloudQuotaRecoverySchema.extend({ thread: z.string().min(1).max(200) })).max(128).catch([]).default([]),
 });
 export type SandboxAccount = { website: string; userId: string; token: string };
 export type SandboxConnection = { url: string; token: string };
@@ -444,6 +445,7 @@ export class SandboxDirectory {
   }
 
   private awake = new Map<string, { origin: string; token: string }>();
+  private quotaRecoveries = new Map<string, z.infer<typeof cloudQuotaRecoverySchema>>();
   private awakeNext = 0;
   private awakeEvery = 60_000;
   private awakeIssue: CloudroomError | null = null;
@@ -456,6 +458,7 @@ export class SandboxDirectory {
       const check: Promise<void> = this.call({ action: "awake" }).then(value => awakeSchema.parse(value)).then(listed => {
         if (this.awakeCheck !== check) return;
         this.awake = new Map(listed.sandboxes.map(({ thread, origin, token }) => [thread, { origin, token }]));
+        this.quotaRecoveries = new Map(listed.quotaRecoveries.map(({ thread, ...status }) => [thread, status]));
         if (listed.runs.length) this.onRuns(listed.runs);
         this.awakeEvery = listed.recheck_ms;
         this.awakeIssue = null;
@@ -469,6 +472,11 @@ export class SandboxDirectory {
     }
     await this.awakeCheck;
     return this.awake;
+  }
+
+  async quotaRecovery(thread: string) {
+    void this.awakeList().catch(() => {});
+    return this.quotaRecoveries.get(thread) ?? null;
   }
 
   /** The thread's Core, or null while it sleeps. `wake` starts it; only callers with work to send pass true. */
@@ -597,6 +605,7 @@ export class SandboxDirectory {
   reset(): void {
     this.views.clear();
     this.awake = new Map();
+    this.quotaRecoveries.clear();
     this.awakeNext = 0;
     this.awakeIssue = null;
     this.awakeCheck = null;
