@@ -80,7 +80,7 @@ function TimeHeatmap() {
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="min-w-0 text-sm font-semibold text-foreground">
-          {hours} {hours === 1 ? "hour" : "hours"} in Cloudroom in the last year
+          {hours} {hours === 1 ? "hour" : "hours"} in SegmentDock in the last year
         </h2>
         <span className="text-xs text-subtle-foreground">{formatMinutes(time.today)} today</span>
       </div>
@@ -102,7 +102,7 @@ function TimeHeatmap() {
           )}
         </div>
         <div className="mt-3 flex items-center justify-between gap-4 text-2xs text-subtle-foreground">
-          <span>Counts minutes while Cloudroom is focused and you are active.</span>
+          <span>Counts minutes while SegmentDock is focused and you are active.</span>
           <span className="flex items-center gap-1">
             Less
             {OPACITY.map((_, shade) => (

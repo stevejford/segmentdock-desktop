@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "See how much time you spend in Cloudroom, as a year of days like GitHub's contribution graph.",
+  "description": "See how much time you spend in SegmentDock, as a year of days like GitHub's contribution graph.",
   "engines": {
     "bb": ">=0.0"
   },
   "bb": {
-    "name": "Time in Cloudroom",
-    "description": "See how much time you spend in Cloudroom, as a year of days like GitHub's contribution graph.",
+    "name": "Time in SegmentDock",
+    "description": "See how much time you spend in SegmentDock, as a year of days like GitHub's contribution graph.",
     "branding": {
       "icon": "Clock"
     },
