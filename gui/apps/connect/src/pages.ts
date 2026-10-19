@@ -25,7 +25,7 @@ function page(body: string, status: number, refreshSeconds?: number): Response {
       ? ""
       : `<meta http-equiv="refresh" content="${refreshSeconds}">`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">${refresh}<title>Cloudroom</title><style>${STYLE}</style></head><body><main><a class="brand" href="https://www.cloudroom.dev">cloudroom<span>.</span></a>${body}</main></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">${refresh}<title>SegmentDock</title><style>${STYLE}</style></head><body><main><a class="brand" href="https://segmentdock.com">SegmentDock<span>.</span></a>${body}</main></body></html>`,
     {
       status,
       headers: {
@@ -39,10 +39,10 @@ function page(body: string, status: number, refreshSeconds?: number): Response {
 
 export function codePage(action: string, error?: string, status = error ? 400 : 401): Response {
   return page(
-    `<h1>Open Cloudroom on your phone</h1>
-     <p>Enter the code from the Cloudroom desktop app: Settings → Cloudroom Connect.</p>
+    `<h1>Open SegmentDock on your phone</h1>
+     <p>Enter the code from the SegmentDock desktop app: Settings → SegmentDock Connect.</p>
      ${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}
-     <form method="get" action="${escapeHtml(action)}"><input name="code" aria-label="Code" placeholder="ABCD-EFGH" oninput="var c=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c!==this.value)this.value=c" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required><button type="submit">Open Cloudroom</button></form>`,
+     <form method="get" action="${escapeHtml(action)}"><input name="code" aria-label="Code" placeholder="ABCD-EFGH" oninput="var c=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c!==this.value)this.value=c" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required><button type="submit">Open SegmentDock</button></form>`,
     status,
   );
 }
@@ -61,8 +61,8 @@ export const OFFLINE_HEADER = "x-cloudroom-offline";
 export function offlinePage(lastSeenAt: number | null): Response {
   const lastSeen = lastSeenAt === null ? "" : ` It was last online ${ago(lastSeenAt)}.`;
   const response = page(
-    `<h1>Your Mac is offline</h1>
-     <p>Open Cloudroom on your Mac and keep it awake.${escapeHtml(lastSeen)}</p>
+    `<h1>Your computer is offline</h1>
+     <p>Open SegmentDock on your computer and keep it awake.${escapeHtml(lastSeen)}</p>
      <p class="note">This page retries by itself.</p>
      <button type="button" onclick="location.reload()">Retry now</button>`,
     503,

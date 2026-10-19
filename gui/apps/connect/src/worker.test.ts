@@ -368,7 +368,7 @@ describe("Cloudroom Connect relay", () => {
     });
     expect(page.status).toBe(503);
     expect(page.headers.get(OFFLINE_HEADER)).toBe("1");
-    expect(await page.text()).toContain("Your Mac is offline");
+    expect(await page.text()).toContain("Your computer is offline");
   });
 });
 

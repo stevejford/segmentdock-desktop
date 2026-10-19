@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "segmentdock-connect",
+  "main": "./src/worker.ts",
+  "account_id": "d8ee2c96edd90d9126136f05506ed95d",
+  "compatibility_date": "2026-10-17",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "TunnelDO"
+      ]
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TUNNEL_DO",
+        "class_name": "TunnelDO"
+      }
+    ]
+  },
+  "vars": {
+    "BASE_DOMAIN": "www.segmentdock.com",
+    "WEBSITE_URL": "https://segmentdock.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "segmentdock-connect",
+      "database_id": "ec09e64c-c0dd-48dd-afd1-f318b565844b",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

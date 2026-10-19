@@ -36,7 +36,7 @@ import { TUNNEL_OFFLINE_HEADER, TunnelDO, type Env } from "./tunnel-do.js";
 
 export { TunnelDO };
 
-const WRONG_CODE = "That code is wrong or expired. Get a new one in the Cloudroom desktop app.";
+const WRONG_CODE = "That code is wrong or expired. Get a new one in the SegmentDock desktop app.";
 const PORT = /^[1-9][0-9]{0,4}$/;
 const CLOUD_PATH = /^\/__cloud\/([a-z0-9_/-]{1,200})$/;
 const TOKEN = /^[a-f0-9]{64}$/;
@@ -83,7 +83,7 @@ async function isOnline(env: Env, handle: string): Promise<boolean> {
   return status?.online === true;
 }
 
-/** Your Macs, for switching between them (signed in to the same Cloudroom account). Also saves the caller's name. */
+/** Your Macs, for switching between them (signed in to the same SegmentDock account). Also saves the caller's name. */
 async function computers(request: Request, env: Env, self: Server): Promise<Response> {
   const name = computerName((await readJson(request)).name);
   if (name !== null && name !== self.name) await setServerName(env.DB, self.id, name).catch(() => {});
@@ -106,9 +106,9 @@ async function openComputer(request: Request, env: Env, self: Server): Promise<R
   const handle = (await readJson(request)).handle;
   const target = typeof handle === "string" && HANDLE.test(handle) ? await serverByHandle(env.DB, handle, true) : null;
   if (!target || target.userId !== self.userId || target.id === self.id) {
-    return json({ error: "That Mac is not on your account." }, 404);
+    return json({ error: "That computer is not on your account." }, 404);
   }
-  if (!(await isOnline(env, target.handle))) return json({ error: "That Mac is offline.", offline: true }, 409);
+  if (!(await isOnline(env, target.handle))) return json({ error: "That computer is offline.", offline: true }, 409);
   const origin = `https://${target.handle}.${env.BASE_DOMAIN}`;
   const expiresAt = Date.now() + DESKTOP_SESSION_TTL_MS;
   const value = await createSession(env.DB, target.id, null, DESKTOP_SESSION_TTL_MS);
@@ -187,7 +187,7 @@ function sessionCookie(token: string): string {
 async function register(request: Request, env: Env): Promise<Response> {
   const authorization = request.headers.get("authorization") ?? "";
   if (!/^Basic [A-Za-z0-9+/=]{1,2048}$/.test(authorization)) {
-    return json({ error: "Sign in to Cloudroom first." }, 401);
+    return json({ error: "Sign in to SegmentDock first." }, 401);
   }
   const body = (await request.json().catch(() => null)) as { installId?: unknown } | null;
   const installId = body?.installId;
@@ -200,13 +200,13 @@ async function register(request: Request, env: Env): Promise<Response> {
     redirect: "manual",
   }).catch(() => null);
   if (verified?.status === 401 || verified?.status === 403) {
-    return json({ error: "Cloudroom rejected this Mac's sign-in." }, 401);
+    return json({ error: "SegmentDock rejected this computer's sign-in." }, 401);
   }
   const userId = verified?.ok
     ? ((await verified.json().catch(() => null)) as { userId?: unknown } | null)?.userId
     : undefined;
   if (typeof userId !== "string" || !userId) {
-    return json({ error: "Cloudroom could not verify this Mac. Try again soon." }, 503);
+    return json({ error: "SegmentDock could not verify this computer. Try again soon." }, 503);
   }
   const { handle, credential } = await registerServer(env.DB, userId, installId);
   return json({ handle, credential, serverUrl: `https://${handle}.${env.BASE_DOMAIN}` });
@@ -226,7 +226,7 @@ async function cloud(request: Request, path: string, url: URL, env: Env, token: 
     body: hasBody ? request.body : undefined,
     redirect: "manual",
   }).catch(() => null);
-  return response ?? json({ error: "Cloudroom is unreachable. Try again." }, 502);
+  return response ?? json({ error: "SegmentDock is unreachable. Try again." }, 502);
 }
 
 async function apex(request: Request, url: URL, env: Env): Promise<Response> {
@@ -240,7 +240,7 @@ async function apex(request: Request, url: URL, env: Env): Promise<Response> {
   }
   if (request.method === "POST" && url.pathname.startsWith("/api/")) {
     const server = await serverByCredential(env.DB, bearer(request));
-    if (!server) return json({ error: "Unknown Mac." }, 401);
+    if (!server) return json({ error: "Unknown computer." }, 401);
     if (url.pathname === "/api/computers") return computers(request, env, server);
     if (url.pathname === "/api/computers/open") return openComputer(request, env, server);
     if (url.pathname === "/api/phone-code") {
@@ -298,7 +298,7 @@ async function visitor(
   const server = await serverByHandle(env.DB, handle, isTunnel);
   if (!server) {
     return wantsHtml(request)
-      ? messagePage("Not found", "This Cloudroom address does not exist.", 404)
+      ? messagePage("Not found", "This SegmentDock address does not exist.", 404)
       : text("Not found\n", 404);
   }
   const stub = env.TUNNEL_DO.get(env.TUNNEL_DO.idFromName(server.handle));
