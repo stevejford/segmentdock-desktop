@@ -41,3 +41,13 @@ What lives here:
 
 The kit itself, including the ACP wire schema, the delta translation, the
 per-agent dialects and the bridge process, is `packages/provider-bridge-acp`.
+
+For omp, the bridge explicitly loads a temporary request hook. OpenRouter
+requests without an output limit receive a 32,768-token default, bounded by the
+model's output maximum and with room for any explicit reasoning budget. Existing
+request limits and other providers are preserved. The hook is removed when the
+provider exits; native credentials and configuration files are not changed.
+OpenRouter estimates request cost before generation, so an omitted limit can
+cause a 402 even when a short response would fit the available credits. See
+[request limits](https://openrouter.ai/docs/api_reference/limits) and
+[reasoning budgets](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens).

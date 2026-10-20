@@ -1709,6 +1709,7 @@ async function startAgentSession(
     cwd: params.cwd,
     env: childEnv,
     recordThreadId: bbThreadId,
+    dialectId: dialect.id,
     onNotification: (method, notificationParams) =>
       handleAgentNotification(session, method, notificationParams),
     onRequest: (method, requestParams, responder) =>

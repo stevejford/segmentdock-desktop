@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import { experimental_recordProviderChildIo } from "@cloudroom/provider-bridge-protocol/bridge-kit";
 import type { z } from "zod";
 import { ACP_PROTOCOL_VERSION, acpInitializeResultSchema } from "../wire.js";
+import { prepareOmpRequestLimitExtension } from "./omp-request-limits.js";
 
 const STDERR_TAIL_MAX_CHUNKS = 40;
 const CLOSED_STDIN_ERROR_CODES = new Set(["EPIPE", "ERR_STREAM_DESTROYED"]);
@@ -24,6 +25,7 @@ interface CreateAcpAgentConnectionOptions {
   cwd: string;
   env: Record<string, string | undefined>;
   recordThreadId: string | null;
+  dialectId?: string;
   onNotification(method: string, params: unknown): void;
   onRequest(
     method: string,
@@ -139,11 +141,20 @@ function parseAgentLine(line: string): ParsedAgentMessage | null {
 export function createAcpAgentConnection(
   options: CreateAcpAgentConnectionOptions,
 ): AcpAgentConnection {
-  const child: ChildProcess = spawn(options.command, options.args, {
-    cwd: options.cwd,
-    env: options.env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const launch = prepareOmpRequestLimitExtension(options);
+  let child: ChildProcess;
+  try {
+    child = spawn(options.command, launch.args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (error) {
+    launch.cleanup();
+    throw error;
+  }
+  child.once("error", launch.cleanup);
+  child.once("exit", launch.cleanup);
   experimental_recordProviderChildIo(child, {
     threadId: options.recordThreadId,
   });
