@@ -30,3 +30,71 @@ it("shows both recorded source accounts and imports native IDs only after an exp
   fireEvent.click(screen.getByRole("button", { name: "Import 2 chats" }));
   expect(state.mutate).toHaveBeenCalledExactlyOnceWith({ hostId: "local-test-host", sessions: [{ harness: "codex", id: "native-0" }, { harness: "codex", id: "native-1" }] }, expect.any(Object));
 });
+
+it("imports only explicitly selected chats across providers and accounts", () => {
+  state.sessions = [
+    {
+      harness: "codex",
+      id: "one",
+      title: "First account",
+      cwd: "/project",
+      updatedAt: Date.now(),
+      source: { home: "/one/.codex", accountId: "one" },
+    },
+    {
+      harness: "codex",
+      id: "two",
+      title: "Second account",
+      cwd: "/project",
+      updatedAt: Date.now(),
+      source: { home: "/two/.codex", accountId: "two" },
+    },
+    {
+      harness: "claude-code",
+      id: "three",
+      title: "Claude history",
+      cwd: "/project",
+      updatedAt: Date.now(),
+    },
+  ];
+  render(<ImportChats />);
+  fireEvent.click(screen.getByLabelText(/Second account/));
+  fireEvent.click(screen.getByRole("button", { name: "Import 2 chats" }));
+  expect(state.mutate).toHaveBeenCalledWith(
+    {
+      hostId: "local-test-host",
+      sessions: [
+        { harness: "codex", id: "one" },
+        { harness: "claude-code", id: "three" },
+      ],
+    },
+    expect.any(Object),
+  );
+});
+
+it("allows clearing selection without importing or losing original histories", () => {
+  state.sessions = [
+    {
+      harness: "pi",
+      id: "one",
+      title: "Pi history",
+      cwd: "/project",
+      updatedAt: Date.now(),
+    },
+  ];
+  render(<ImportChats />);
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Import 0 chats",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(state.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Select all shown" }));
+  expect(
+    (screen.getByRole("button", { name: "Import 1 chat" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+});

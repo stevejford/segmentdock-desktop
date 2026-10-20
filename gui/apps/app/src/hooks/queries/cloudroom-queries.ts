@@ -119,8 +119,10 @@ export function useCloudroomSignIn() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (action: "signIn" | "cancel") => {
-      if (action === "cancel") await sdk.cloudroom.cancel();
-      else openUrlInExternalBrowser((await sdk.cloudroom.signIn({})).url);
+      if (action === "cancel") { await sdk.cloudroom.cancel(); return null; }
+      const { url } = await sdk.cloudroom.signIn({});
+      try { await openUrlInExternalBrowser(url); } catch { appToast.error("The browser could not open. Use Open sign-in below."); }
+      return url;
     },
     onSuccess: () => client.invalidateQueries({ queryKey: ["cloudroom-account"] }),
     onError: (error) => appToast.error(error.message),

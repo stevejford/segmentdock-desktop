@@ -48,18 +48,21 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
   const sessions = useNativeSessions();
   const importSessions = useImportSessions();
   const { localHostId } = useHostDaemon();
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [days, setDays] = useState<number | null>(30);
   const [off, setOff] = useState<Set<Harness>>(new Set());
 
   if (sessions.isPending) return <p className="text-sm text-(--ic-muted)" style={PALETTE}>Looking for chats on this computer…</p>;
-  if (sessions.error) return <p role="alert" className="text-sm text-destructive">{sessions.error.message}</p>;
+  if (sessions.error) return <div><p role="alert" className="text-base text-destructive">{sessions.error.message}</p><button type="button" className="min-h-11 text-base underline" onClick={() => void sessions.refetch()}>Retry finding chats</button></div>;
   const list = sessions.data.sessions;
   const apps = APPS.filter(([id]) => list.some((session) => session.harness === id));
   if (!apps.length) return empty ?? <p className="text-sm text-(--ic-muted)" style={PALETTE}>No new agent chats on this computer.</p>;
 
   const recent = list.filter((session) => days === null || Date.now() - session.updatedAt < days * DAY_MS);
   const picked = apps.filter(([id]) => !off.has(id));
-  const chosen = recent.filter((session) => !off.has(session.harness));
+  const eligible = recent.filter((session) => !off.has(session.harness));
+  const sessionKey = (session: { harness: string; id: string }) => JSON.stringify([session.harness, session.id]);
+  const chosen = eligible.filter(session => !excluded.has(sessionKey(session)));
   const sources = [...new Map(chosen.flatMap((session) => session.source ? [[`${session.source.home}\n${session.source.accountId}`, session.source] as const] : [])).values()];
   const count = (id: Harness) => recent.filter((session) => session.harness === id).length;
   const toggle = (id: Harness, on: boolean) => setOff((current) => {
@@ -105,6 +108,83 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
         <br />
         from the <Chip menu={rangeMenu}>{RANGES.find(([, value]) => value === days)![0]}</Chip>
       </p>
+      <details className="mt-4 text-base">
+        <summary className="min-h-11 cursor-pointer py-3">
+          Choose chats · {chosen.length} selected
+        </summary>
+        <div className="flex flex-wrap gap-4 py-3">
+          <button
+            type="button"
+            className="min-h-11 underline"
+            disabled={importSessions.isPending}
+            onClick={() => setExcluded(new Set())}
+          >
+            Select all shown
+          </button>
+          <button
+            type="button"
+            className="min-h-11 underline"
+            disabled={importSessions.isPending}
+            onClick={() => setExcluded(new Set(eligible.map(sessionKey)))}
+          >
+            Clear selection
+          </button>
+          <button
+            type="button"
+            className="min-h-11 underline"
+            disabled={sessions.isFetching || importSessions.isPending}
+            onClick={() => void sessions.refetch()}
+          >
+            Refresh chats
+          </button>
+        </div>
+        <div className="max-h-72 overflow-y-auto divide-y divide-(--ic-muted)/30">
+          {eligible.map((session) => (
+            <label
+              key={sessionKey(session)}
+              className="flex min-h-14 items-start gap-3 py-3 text-base"
+            >
+              <input
+                type="checkbox"
+                className="mt-1 size-5 shrink-0"
+                disabled={importSessions.isPending}
+                checked={!excluded.has(sessionKey(session))}
+                onChange={(event) =>
+                  setExcluded((current) => {
+                    const next = new Set(current);
+                    if (event.target.checked) next.delete(sessionKey(session));
+                    else next.add(sessionKey(session));
+                    return next;
+                  })
+                }
+              />
+              <span className="min-w-0 break-words">
+                <strong className="block">
+                  {session.title || "Untitled chat"}
+                </strong>
+                <span>
+                  {APPS.find(([id]) => id === session.harness)?.[1]}
+                  {session.source?.accountId
+                    ? ` · Account ${session.source.accountId}`
+                    : ""}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {!eligible.length && (
+          <p>
+            No chats in this date range.{" "}
+            <button
+              type="button"
+              className="min-h-11 underline"
+              onClick={() => setDays(null)}
+            >
+              Show all time
+            </button>
+          </p>
+        )}
+      </details>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
@@ -115,13 +195,13 @@ export function ImportChats({ onDone, empty }: { onDone?: () => void; empty?: Re
           {importSessions.isPending && <Icon name="Loading" className="size-4 animate-spin" aria-hidden />}
           {importSessions.isPending ? `Importing ${chosen.length} chats…` : `Import ${chosen.length} chat${chosen.length === 1 ? "" : "s"}`}
         </button>
-        <span className="text-sm whitespace-nowrap text-(--ic-muted)">{picked.map(([id, name]) => `${count(id)} ${name}`).join(" · ")}</span>
+        <span className="text-base text-(--ic-muted)">{picked.map(([id, name]) => `${count(id)} ${name}`).join(" · ")}</span>
       </div>
-      {sources.length > 0 && <div className="mt-3 text-sm text-(--ic-muted)">
+      {sources.length > 0 && <div className="mt-3 text-base text-(--ic-muted)">
         <p>Codex sources · {new Set(sources.flatMap((source) => source.accountId ? [source.accountId] : [])).size} recorded accounts. Continuing an import uses your connected account settings.</p>
         {sources.map((source) => <p key={`${source.home}\n${source.accountId}`} className="break-all">{source.home} · {source.accountId ? `Account ${source.accountId}` : "Account not recorded"}</p>)}
       </div>}
-      {chosen.some((session) => session.cwdAvailable === false) && <p className="mt-3 text-sm text-(--ic-muted)">Chats with missing folders will open in Imported Codex chats. Their original locations stay recorded.</p>}
+      {chosen.some((session) => session.cwdAvailable === false) && <p className="mt-3 text-base text-(--ic-muted)">Chats with missing folders will open in Imported Codex chats. Their original locations stay recorded.</p>}
     </div>
   );
 }

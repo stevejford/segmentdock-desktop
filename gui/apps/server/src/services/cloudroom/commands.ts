@@ -43,7 +43,7 @@ export const HOSTED_WEBSITE = "https://www.cloudroom.dev";
 const asOrigin = (value: string) => URL.canParse(value) && new URL(value).origin === value ? new URL(value) : null;
 const isLoopback = (url: URL) => url.protocol === "http:" && url.hostname === "127.0.0.1" && Boolean(url.port);
 export function configuredWebsite(): string {
-  const value = process.env.CLOUDROOM_WEBSITE_URL?.trim().replace(/\/$/, "") || HOSTED_WEBSITE;
+  const value = process.env.CLOUDROOM_WEBSITE_URL?.trim().replace(/\/$/, "") || "https://segmentdock.com";
   const url = asOrigin(value);
   if (!url || (url.protocol !== "https:" && !isLoopback(url))) throw new ApiError(503, "cloudroom_website_invalid", "CLOUDROOM_WEBSITE_URL must be a website address, like https://cloudroom.example.com.");
   return value;

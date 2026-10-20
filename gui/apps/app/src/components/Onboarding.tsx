@@ -3,12 +3,14 @@ import { atom, useAtom, useSetAtom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { deriveProjectNameFromPath } from "@cloudroom/domain";
+import { deriveProjectNameFromPath, type ProviderInfo } from "@cloudroom/domain";
 import { Icon } from "@cloudroom/shared-ui/icon";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
 import { ClaudeConnectionButton, useClaudeConnection } from "@/components/ClaudeConnection";
 import { openCodexConnection } from "@/components/CodexConnectionPanel";
 import { selectCloudForNewThreads } from "@/components/promptbox/NewThreadComposer";
+import { ProviderAccountHelp } from "@/components/ProviderAccountHelp";
+import { ProviderSetupConnections } from "@/components/settings/ProvidersSettingsSection";
 import { ImportChats } from "@/components/settings/ImportChats";
 import { BbLogo } from "@/components/ui/bb-logo";
 import { appToast } from "@/components/ui/app-toast";
@@ -24,7 +26,7 @@ import { booleanLocalStorage } from "@/lib/browser-storage";
 import { MACOS_APP_REGION_NO_DRAG_CLASS, MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
 import { copyTextToClipboard, copyToClipboardWithToast } from "@/lib/clipboard";
 import { fetchWithAppSurface } from "@/lib/app-surface";
-import { useSystemConfig, useSystemProviders } from "@/hooks/queries/system-queries";
+import { useSystemConfig, useSystemProviders, useInstallableProviders } from "@/hooks/queries/system-queries";
 import { getProviderIconInfo, getProviderIconTintStyle } from "@/lib/provider-icon";
 import { getRootComposeRoutePath } from "@/lib/route-paths";
 import { useSetRootComposeProjectId } from "@/lib/root-compose-selection";
@@ -45,7 +47,7 @@ function track(step: SetupStepId, action: "viewed" | "started" | "done" | "skipp
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, action, detail, agents }),
   }).catch(() => {});
 }
-const LATER = ["Your SegmentDock account", "Claude Code or Codex", "For private repos", "Last step"];
+const LATER = ["Your SegmentDock account", "Choose your provider", "For private repos", "Last step"];
 const PALETTE = {
   "--ob-bg": "#faf7ef", "--ob-rail": "#f2ecde", "--ob-card": "#fffdf7", "--ob-line": "#e2dac6", "--ob-dash": "#c9bfa6",
   "--ob-ink": "#29251e", "--ob-muted": "#7a7263", "--ob-lime": "#f6821f", "--ob-ok": "#4d6b00", "--ob-green": "#17803f",
@@ -81,15 +83,21 @@ export function useSetupProgress() {
   return { account, ready, offline, agents, codex, github, done, complete: done.every(Boolean), checking: account.isPending };
 }
 
+export function useSetupVisibility(eligible: boolean) {
+  const [active, setActive] = useState(eligible);
+  useEffect(() => { if (eligible) setActive(true); }, [eligible]);
+  return { visible: eligible || active, close: () => setActive(false) };
+}
+
 export function Onboarding() {
   const [dismissed, setDismissed] = useAtom(dismissedAtom);
   const [open, setOpen] = useAtom(openAtom);
   const projects = useSidebarNavigation().data?.projects;
   const account = useCloudroomAccount();
   const locked = account.isSuccess && !account.data.account;
-  const visible = locked || open || (!dismissed && projects !== undefined && projects.length === 0);
-  if (!visible) return null;
-  return <Setup locked={locked} close={() => { setDismissed(true); setOpen(false); }} />;
+  const visibility = useSetupVisibility(locked || open || (!dismissed && projects !== undefined && projects.length === 0));
+  if (!visibility.visible) return null;
+  return <Setup locked={locked} close={() => { visibility.close(); setDismissed(true); setOpen(false); }} />;
 }
 
 function Setup({ locked, close }: { locked: boolean; close: () => void }) {
@@ -359,6 +367,7 @@ function AccountStep({ email, signingIn, next }: { email: string | null; signing
         <div className="mt-8 flex max-w-[420px] flex-col gap-3">
           <Cta disabled className="w-full"><Icon name="Loading" className="animate-spin" aria-hidden />Waiting for your browser…</Cta>
           <Note>Finish logging in in your browser. <button type="button" className={LINK} onClick={() => signIn.mutate("cancel")}>Cancel</button></Note>
+          {signIn.data && <a className="min-h-11 text-base underline underline-offset-4" href={signIn.data} target="_blank" rel="noopener noreferrer">Browser didn’t open? Open sign-in</a>}
         </div>
       ) : (
         <>
@@ -376,10 +385,14 @@ function AccountStep({ email, signingIn, next }: { email: string | null; signing
 type Choices = { macAccess: boolean; copyLogins: boolean };
 function AgentStep({ progress, next, stamped, left, choices, setChoices }: { progress: ReturnType<typeof useSetupProgress>; next: () => void; stamped: boolean; left: number | null; choices: Choices; setChoices: (choices: Choices) => void }) {
   const { account, agents, codex, ready, offline } = progress;
-  const defaultAgent = useSystemConfig().data?.generalSettings.defaultProviderId;
+  const systemConfig = useSystemConfig();
+  const defaultAgent = systemConfig.data?.generalSettings.defaultProviderId;
   const { localHostId } = useHostDaemon();
   const claudeLocal = useClaudeConnection({ target: "local", hostId: localHostId });
   const macAgents = useMacAgents();
+  const setupHostId = localHostId ?? systemConfig.data?.primaryHostId ?? null;
+  const installableProviders = useInstallableProviders({ hostId: setupHostId });
+  const extraProviders = [...new Map([...(useSystemProviders().data ?? []), ...(installableProviders.data ?? [])].map(provider => [provider.id, provider])).values()].filter(provider => !["codex", "claude-code"].includes(provider.id));
   const detected = useRef(false);
   useEffect(() => {
     if (detected.current || claudeLocal.isPending || macAgents.isPending || !account.data) return;
@@ -450,7 +463,54 @@ function AgentStep({ progress, next, stamped, left, choices, setChoices }: { pro
           ))}
         </Card>
       </div>
-      <MoreAgents agents={macAgents.data ?? []} picked={agents.other} pick={pick} />
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3">
+        <div>
+          <span className="mr-2 text-base">Codex</span>
+          <ProviderAccountHelp
+            providerId="codex"
+            icon={<AgentLogo id="codex" className="" small />}
+            onCheck={() => macAgents.refetch()}
+          />
+        </div>
+        <div>
+          <span className="mr-2 text-base">Claude</span>
+          <ProviderAccountHelp
+            providerId="claude-code"
+            icon={<AgentLogo id="claude-code" className="" small />}
+            onCheck={() => macAgents.refetch()}
+          />
+        </div>
+      </div>
+      <details className="mt-5 text-base">
+        <summary className="min-h-11 cursor-pointer py-3">
+          Install or sign in on this computer
+        </summary>
+        <ProviderSetupConnections
+          providerIds={["codex", "claude-code"]}
+          onChanged={() => macAgents.refetch()}
+          onPick={pick}
+        />
+      </details>
+      <details className="mt-4 text-base">
+        <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-3 py-3">
+          More ways to connect
+          <span aria-hidden className="flex gap-2">
+            {extraProviders.slice(0, 5).map((provider) => (
+              <AgentLogo
+                key={provider.id}
+                id={provider.id}
+                providerRecord={provider}
+                small
+                className=""
+              />
+            ))}
+          </span>
+        </summary>
+        <ProviderSetupConnections
+          onChanged={() => macAgents.refetch()}
+          onPick={pick}
+        />
+      </details>
       {offline && <CloudOffline />}
       {/* Hidden until an agent connects, so the choices don't distract from Connect. */}
       {(agents.claude || agents.codex || agents.other) && (ask.mac || ask.logins) && (
@@ -492,8 +552,9 @@ function CloudOffline() {
 }
 
 /** Uses the provider record so the plugin's real logo and tint load, not the generic fallback. */
-function AgentLogo({ id, className, small = false }: { id: string; className: string; small?: boolean }) {
-  const provider = useSystemProviders().data?.find((entry) => entry.id === id);
+function AgentLogo({ id, className, small = false, providerRecord }: { id: string; className: string; small?: boolean; providerRecord?: ProviderInfo }) {
+  const providers = useSystemProviders().data;
+  const provider = providerRecord ?? providers?.find((entry) => entry.id === id);
   const Logo = getProviderIconInfo("agent", id, provider ?? null).icon;
   return (
     <span className={cn("grid shrink-0 place-items-center", small ? "size-5" : "size-11", className)} style={provider && getProviderIconTintStyle(provider)}>
@@ -502,33 +563,6 @@ function AgentLogo({ id, className, small = false }: { id: string; className: st
   );
 }
 
-function MoreAgents({ agents, picked, pick }: { agents: string[]; picked: string | null; pick: (agent: string) => void }) {
-  const providers = useSystemProviders().data ?? [];
-  const shown = agents.flatMap((id) => providers.filter((provider) => provider.id === id));
-  if (!shown.length) return null;
-  return (
-    <div className="mt-3.5 flex flex-wrap items-center gap-1.5 text-[13px]">
-      <span className="mr-1 text-(--ob-muted)">Also on this computer</span>
-      {shown.map(({ id, displayName }) => {
-        const on = id === picked;
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={on}
-            onClick={() => pick(id)}
-            className={cn("inline-flex h-[30px] items-center gap-1.5 border bg-(--ob-card) pr-2 pl-[5px] font-medium", on ? "border-(--ob-ink) shadow-[2px_2px_0_var(--ob-ink)]" : "border-(--ob-line) hover:border-(--ob-dash)")}
-          >
-            <AgentLogo id={id} small className="bg-(--ob-rail)" />
-            {displayName}
-            {!cloudCanRunHarness(id) && <span className="text-[11.5px] font-normal text-(--ob-muted)">Local</span>}
-            {on && <Tick className="size-3.5 text-(--ob-green)" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function Choice({ checked, onChange, label, detail }: { checked: boolean; onChange: (value: boolean) => void; label: string; detail: string }) {
   return (
@@ -651,8 +685,10 @@ function GithubStep({ progress, next }: { progress: ReturnType<typeof useSetupPr
 }
 
 function ProjectStep({ close }: { close: () => void }) {
+  const [imported, setImported] = useState(false);
   const navigate = useNavigate();
   const createProject = useCreateProject();
+  const defaultProvider = useSystemConfig().data?.generalSettings.defaultProviderId;
   const setProjectId = useSetRootComposeProjectId();
   const quickCreate = useQuickCreateProjectController();
   const { canUseNativeFolderPicker, clientHostId, hostId } = usePathPickerHost();
@@ -670,7 +706,7 @@ function ProjectStep({ close }: { close: () => void }) {
       if (!project) return;
       track("project", "done", path ? "recent_folder" : "folder");
       setProjectId(project.id);
-      selectCloudForNewThreads();
+      selectCloudForNewThreads(defaultProvider && !cloudCanRunHarness(defaultProvider) ? "local" : "cloud");
       void navigate(getRootComposeRoutePath());
       close();
     },
@@ -691,7 +727,7 @@ function ProjectStep({ close }: { close: () => void }) {
       onError: (error) => appToast.error(error.message),
     });
   };
-  const startEmpty = () => { track("project", "skipped"); close(); };
+  const startEmpty = () => { track("project", imported ? "done" : "skipped", imported ? "chat_import" : null); close(); };
   const opening = add.isPending ? add.variables : null;
   return (
     <>
@@ -699,7 +735,7 @@ function ProjectStep({ close }: { close: () => void }) {
       <p className="mt-3 max-w-[560px] text-base text-(--ob-muted)">{empty ? "No agent chats to import. Pick a folder and your first agent starts there." : "Your agent chats move over. Originals stay untouched."}</p>
       <div className="mt-7">
         <ImportChats
-          onDone={() => track("project", "started", "chat_import")}
+          onDone={() => { track("project", "started", "chat_import"); setImported(true); }}
           empty={(
             <button type="button" disabled={add.isPending} onClick={addFolder} className="flex h-[88px] w-[640px] max-w-full items-center gap-4 border-2 border-(--ob-ink) bg-(--ob-lime) px-7 text-[25px] font-bold text-black shadow-[7px_7px_0_var(--ob-ink)] transition-transform hover:-translate-y-0.5 active:translate-x-0.5 active:translate-y-0.5 active:shadow-[3px_3px_0_var(--ob-ink)] disabled:opacity-60 [&_svg]:size-7">
               <Icon name="Folder" aria-hidden />
@@ -727,14 +763,15 @@ function ProjectStep({ close }: { close: () => void }) {
           </ul>
         </div>
       )}
-      <p className="mt-8 text-[13.5px] text-(--ob-muted)">
+      <p className="mt-6 text-base"><button type="button" className="min-h-11 underline underline-offset-4" onClick={() => openUrlInExternalBrowser("https://segmentdock.com/mobile")}>Set up your phone</button> · Optional</p>
+      <p className="mt-8 text-base text-(--ob-muted)">
         {empty ? "Not ready? " : (
           <>
             <button type="button" className={QUIET_LINK} disabled={add.isPending} onClick={addFolder}>Open a folder</button>
             <span aria-hidden className="mx-2 text-(--ob-dash)">·</span>
           </>
         )}
-        <button type="button" className={QUIET_LINK} onClick={startEmpty}>Start empty</button>
+        <button type="button" className={QUIET_LINK} onClick={startEmpty}>{imported ? "Continue to workspace" : "Start empty"}</button>
         {empty && " and pick a project later."}
         <span aria-hidden className="mx-2 text-(--ob-dash)">·</span>
         <button type="button" className={QUIET_LINK} disabled={importBb.isPending} onClick={bringWorkOver}>
