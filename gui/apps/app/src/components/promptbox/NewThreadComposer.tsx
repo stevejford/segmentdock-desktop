@@ -420,9 +420,9 @@ function resolvePanelThreadId(
 }
 
 const SELECT_CLOUD_EVENT = "cloudroom:select-cloud";
-export function selectCloudForNewThreads() {
-  localStorage.setItem("cloudroom.executionTarget", "cloud");
-  window.dispatchEvent(new Event(SELECT_CLOUD_EVENT));
+export function selectCloudForNewThreads(target: "local" | "cloud" = "cloud") {
+  localStorage.setItem("cloudroom.executionTarget", target);
+  window.dispatchEvent(new CustomEvent(SELECT_CLOUD_EVENT, { detail: target }));
 }
 
 export function NewThreadComposer({
@@ -457,7 +457,7 @@ export function NewThreadComposer({
     branch: string | null;
   }>({ projectId: null, branch: null });
   useEffect(() => {
-    const selectCloud = () => setExecutionTarget("cloud");
+    const selectCloud = (event: Event) => setExecutionTarget(event instanceof CustomEvent && event.detail === "local" ? "local" : "cloud");
     window.addEventListener(SELECT_CLOUD_EVENT, selectCloud);
     return () => window.removeEventListener(SELECT_CLOUD_EVENT, selectCloud);
   }, []);

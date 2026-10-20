@@ -42,6 +42,8 @@ import {
   openCodexConnection,
   useCloudLogin,
 } from "@/components/CodexConnectionPanel";
+import { sdk } from "@/lib/sdk";
+import { ProviderAccountHelp } from "@/components/ProviderAccountHelp";
 import { RowStateControl, RowVersions } from "./UpdatesSettingsSection";
 import {
   cloudCanRunHarness,
@@ -429,7 +431,11 @@ function FailedNote({
     status === undefined
       ? null
       : buildProviderCliIssue({ provider: provider.id, status });
-  if (busy || failure === null || failure.issueFingerprint !== issue?.fingerprint)
+  if (
+    busy ||
+    failure === null ||
+    failure.issueFingerprint !== issue?.fingerprint
+  )
     return null;
   return (
     <button
@@ -488,12 +494,21 @@ function SortableProviderRow({
       <ProviderRowIcon provider={provider} />
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate font-medium">{provider.displayName}</span>
+        <ProviderAccountHelp
+          providerId={provider.id}
+          icon={<ProviderRowIcon provider={provider} />}
+          onCheck={async () => {
+            onLoginChange();
+          }}
+        />
         <RowVersions
           current={status?.currentVersion ?? null}
           latest={status?.latestVersion ?? null}
         />
         <FailedNote hostId={hostId} provider={provider} status={status} />
-        {!provider.available ? <SettingsBadge>Unavailable</SettingsBadge> : null}
+        {!provider.available ? (
+          <SettingsBadge>Unavailable</SettingsBadge>
+        ) : null}
         {isDefault ? (
           <SettingsBadge>Default</SettingsBadge>
         ) : (
@@ -739,7 +754,10 @@ export function ProvidersSettingsSection({
     poll: false,
   });
   const { refetch: refetchStates } = statesQuery;
-  const refreshStates = useCallback(() => void refetchStates(), [refetchStates]);
+  const refreshStates = useCallback(
+    () => void refetchStates(),
+    [refetchStates],
+  );
   const states = new Map(
     (statesQuery.data?.providers ?? []).map((state) => [
       state.providerId,
@@ -886,7 +904,10 @@ export function ProviderTurnDisplaySection({
         When a turn finishes, fold its work into one Worked for row and keep the
         final answer visible.
       </p>
-      <ResourceDetailPanel surface="recessed" className="border-0 bg-surface-recessed px-3 py-1">
+      <ResourceDetailPanel
+        surface="recessed"
+        className="border-0 bg-surface-recessed px-3 py-1"
+      >
         <SettingsRowList>
           {providers.map((provider) => (
             <CompletedTurnDisplayRow
@@ -900,5 +921,250 @@ export function ProviderTurnDisplaySection({
         </SettingsRowList>
       </ResourceDetailPanel>
     </ResourceDetailConfigurationSection>
+  );
+}
+
+function SetupInstallAction({
+  hostId,
+  provider,
+  target,
+}: {
+  hostId: string;
+  provider: ProviderInfo;
+  target: ProviderCliInstallTarget;
+}) {
+  const { busy, failure, startInstall } = useCliJob(hostId, provider.id);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy}
+        onClick={() => startInstall({ hostId, issue: target })}
+      >
+        {busy
+          ? "Installing…"
+          : failure
+            ? "Retry installation"
+            : `Install ${provider.displayName}`}
+      </Button>
+      {failure && (
+        <button
+          type="button"
+          className="min-h-11 text-base text-destructive underline"
+          onClick={() => openProviderCliInstallLog(failure.logDialogState)}
+        >
+          View installation error
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ProviderSetupConnections({
+  providerIds,
+  onChanged,
+  onPick,
+}: {
+  providerIds?: readonly string[];
+  onChanged: () => Promise<unknown>;
+  onPick: (id: string) => void;
+}) {
+  const catalog = useSystemProviders();
+  const { cliStatus, cliStatusQuery, hostId } = useInstalledProviderCheck();
+  const installable = useInstallableProviders({ hostId });
+  const health = useSystemProviderStates({
+    hostId: hostId ?? undefined,
+    enabled: hostId !== null,
+    poll: false,
+  });
+  const [checking, setChecking] = useState(false);
+  const [verifying, setVerifying] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const refresh = async () => {
+    setChecking(true);
+    setFailure(null);
+    try {
+      const results = await Promise.all([
+        catalog.refetch(),
+        cliStatusQuery.refetch(),
+        installable.refetch(),
+        health.refetch(),
+      ]);
+      if (results.some((result) => result.isError))
+        throw new Error("Could not check your providers. Try again.");
+      await onChanged();
+    } catch (error) {
+      setFailure(
+        error instanceof Error
+          ? error.message
+          : "Could not check your providers.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+  const verifyAndPick = async (providerId: string) => {
+    if (!hostId || verifying !== null) return;
+    setVerifying(providerId);
+    setFailure(null);
+    try {
+      const models = await sdk.providers.models({ hostId, providerId });
+      if (models.modelLoadError || !models.models.length)
+        throw new Error(
+          "No models are available yet. Finish signing in, then check your connection again.",
+        );
+      onPick(providerId);
+      await onChanged();
+    } catch (error) {
+      setFailure(
+        error instanceof Error
+          ? error.message
+          : "Could not check available models.",
+      );
+    } finally {
+      setVerifying(null);
+    }
+  };
+  const all = [
+    ...new Map(
+      [...(catalog.data ?? []), ...(installable.data ?? [])].map((provider) => [
+        provider.id,
+        provider,
+      ]),
+    ).values(),
+  ];
+  const shown = all.filter((provider) =>
+    providerIds
+      ? providerIds.includes(provider.id)
+      : !["codex", "claude-code"].includes(provider.id),
+  );
+  if (hostId === null)
+    return (
+      <p className="text-base">
+        Connect this computer before installing or signing in.
+      </p>
+    );
+  return (
+    <div className="mt-4 space-y-4 text-base">
+      {(catalog.isPending || health.isPending) && (
+        <p role="status">Checking this computer…</p>
+      )}
+      {(failure ||
+        catalog.isError ||
+        health.isError ||
+        cliStatusQuery.isError) && (
+        <p role="alert" className="text-base text-destructive">
+          {failure ?? "Could not check your providers. Try again."}
+        </p>
+      )}
+      {shown.map((provider) => {
+        const state = health.data?.providers.find(
+          (entry) => entry.providerId === provider.id,
+        );
+        const status = cliStatus?.[provider.id];
+        const hidden =
+          installable.data?.some((entry) => entry.id === provider.id) === true;
+        const missing =
+          status?.installed === false ||
+          state?.status === "not_installed" ||
+          !catalog.data?.some((entry) => entry.id === provider.id);
+        const issue = status
+          ? buildProviderCliIssue({ provider: provider.id, status })
+          : null;
+        return (
+          <div
+            key={provider.id}
+            className="flex flex-wrap items-center gap-4 border-b border-border py-4 [&_button]:min-h-11 [&_button]:text-base"
+          >
+            <ProviderRowIcon provider={provider} />
+            <div className="min-w-0 flex-1">
+              <strong>{provider.displayName}</strong>
+              <p className="text-base text-muted-foreground">
+                {cloudCanRunHarness(provider.id)
+                  ? "Local and Cloud"
+                  : "Local only"}
+              </p>
+            </div>
+            {missing ? (
+              (issue && hasProviderCliAction(issue)) ||
+              hidden ||
+              state?.canInstall ? (
+                <SetupInstallAction
+                  hostId={hostId}
+                  provider={provider}
+                  target={
+                    issue && hasProviderCliAction(issue)
+                      ? issue
+                      : hiddenProviderTarget(provider)
+                  }
+                />
+              ) : provider.strings?.installUrl ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    openUrlInExternalBrowser(provider.strings!.installUrl!)
+                  }
+                >
+                  Open install guide
+                </Button>
+              ) : (
+                <span>Installation isn’t available on this computer.</span>
+              )
+            ) : (
+              <>
+                <MacLogin
+                  hostId={hostId}
+                  provider={provider}
+                  state={state}
+                  onChange={() => void refresh()}
+                />
+                {state?.status === "ready" && provider.available && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={verifying !== null}
+                    onClick={() => void verifyAndPick(provider.id)}
+                  >
+                    {verifying === provider.id
+                      ? "Checking models…"
+                      : `Use ${provider.displayName}`}
+                  </Button>
+                )}
+                {state?.status !== "ready" &&
+                  !state?.loginCommand &&
+                  provider.id !== "claude-code" && (
+                    <span className="text-base text-muted-foreground">
+                      {state?.status === "unauthenticated"
+                        ? "Sign in through this provider’s setup."
+                        : "Check connection to refresh status."}
+                    </span>
+                  )}
+                {issue && hasProviderCliAction(issue) && (
+                  <UpdateStatus
+                    hostId={hostId}
+                    provider={provider}
+                    status={status}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+      {!catalog.isPending && !installable.isPending && !shown.length && (
+        <p>No additional providers are available on this computer.</p>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 text-base"
+        disabled={checking}
+        onClick={() => void refresh()}
+      >
+        {checking ? "Checking…" : "Check connection"}
+      </Button>
+    </div>
   );
 }
