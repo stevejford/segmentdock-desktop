@@ -119,6 +119,53 @@ function recordedRequests() {
     .map((line) => schema.parse(JSON.parse(line)));
 }
 
+it("enters native plan mode and returns to default on the next normal turn", async () => {
+  harness.sendRequest(1, "thread/start", {
+    threadId: THREAD_ID,
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: {
+      ...FULL_ACCESS_SESSION_OPTIONS,
+      model: "gpt-6-astra",
+      reasoningLevel: "high",
+    },
+  });
+  const started = await harness.waitForResponse(1);
+  const { providerThreadId } = z
+    .object({ providerThreadId: z.string() })
+    .parse(started.result);
+
+  for (const [index, promptMode] of ["plan", undefined].entries()) {
+    harness.sendRequest(index + 2, "turn/start", {
+      threadId: THREAD_ID,
+      providerThreadId,
+      clientRequestId: index ? "creq_qzwsxedc24" : "creq_qzwsxedc23",
+      input: [{ type: "text", text: index ? "Build it." : "Plan the app.", mentions: [] }],
+      options: {
+        ...FULL_ACCESS_SESSION_OPTIONS,
+        model: "gpt-6-astra",
+        reasoningLevel: "high",
+        ...(promptMode ? { promptMode } : {}),
+      },
+    });
+    const turn = await harness.waitForResponse(index + 2);
+    expect(turn.error).toBeUndefined();
+  }
+
+  const turns = recordedRequests().filter((entry) => entry.method === "turn/start");
+  expect(turns.map((entry) => entry.params.collaborationMode)).toEqual([
+    {
+      mode: "plan",
+      settings: { model: "gpt-6-astra", reasoning_effort: "high", developer_instructions: null },
+    },
+    {
+      mode: "default",
+      settings: { model: "gpt-6-astra", reasoning_effort: "high", developer_instructions: null },
+    },
+  ]);
+  expect(harness.messages.filter((entry) => entry.method === "session/replaced")).toEqual([]);
+}, 30_000);
+
 it("clears Fast for the next turn without replacing the session", async () => {
   harness.sendRequest(1, "thread/start", {
     threadId: THREAD_ID,

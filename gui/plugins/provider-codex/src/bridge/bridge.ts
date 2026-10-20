@@ -61,7 +61,7 @@ import {
   extractCodexMacOsPermissionRequest,
   type CodexMacOsPermissionRequest,
 } from "../interactive-requests.js";
-import { parseModelsResponse } from "../models.js";
+import { mapBbReasoningLevelToCodex, parseModelsResponse } from "../models.js";
 import { macOsPermissionPresentation } from "../presentation.js";
 import {
   resolveCodexInstructionOverrides,
@@ -1434,6 +1434,20 @@ async function handleTurnStart(
           sandboxPolicy: permissionSettings.sandboxPolicy,
           model: decoded.sessionOptions.model ?? undefined,
           serviceTier: toCodexServiceTier(decoded.sessionOptions.serviceTier),
+          ...(params.options.model
+            ? {
+                collaborationMode: {
+                  mode: params.options.promptMode === "plan" ? "plan" : "default",
+                  settings: {
+                    model: params.options.model,
+                    reasoning_effort: params.options.reasoningLevel
+                      ? mapBbReasoningLevelToCodex(params.options.reasoningLevel)
+                      : null,
+                    developer_instructions: null,
+                  },
+                },
+              }
+            : {}),
         },
         resultSchema: turnStartResultSchema,
         timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
