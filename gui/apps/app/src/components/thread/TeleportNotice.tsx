@@ -27,7 +27,13 @@ const LOCAL_STEPS: [TeleportLocalStep, string][] = [
   ["switching", "Switch to Local"],
 ];
 
-export function TeleportLocalNotice({ step = "stopping", threadId }: { step?: TeleportLocalStep; threadId: string }) {
+export function TeleportLocalNotice({
+  step = "stopping",
+  threadId,
+}: {
+  step?: TeleportLocalStep;
+  threadId: string;
+}) {
   const current = LOCAL_STEPS.findIndex(([id]) => id === step);
   return (
     <PromptStackCard
@@ -40,7 +46,12 @@ export function TeleportLocalNotice({ step = "stopping", threadId }: { step?: Te
         aria-label={`Teleporting to Local: ${LOCAL_STEPS[current]?.[1]}`}
         className="p-0.5 text-xs"
       >
-        <ol className={cn("flex min-w-0 items-center gap-1.5", PROMPT_STACK_INLAY_SEGMENT_CLASS)}>
+        <ol
+          className={cn(
+            "flex min-w-0 items-center gap-1.5",
+            PROMPT_STACK_INLAY_SEGMENT_CLASS,
+          )}
+        >
           {LOCAL_STEPS.map(([id, label], index) => (
             <li
               key={id}
@@ -65,11 +76,21 @@ export function TeleportLocalNotice({ step = "stopping", threadId }: { step?: Te
                   <Icon name="Check" aria-hidden className="size-2.5" />
                 </span>
               ) : index === current ? (
-                <AgentMascot identity={threadId} action="transferring" animate size={20} />
+                <AgentMascot
+                  identity={threadId}
+                  action="transferring"
+                  animate
+                  size={44}
+                />
               ) : (
-                <span aria-hidden className="mx-0.5 size-2.5 rounded-full border border-current" />
+                <span
+                  aria-hidden
+                  className="mx-0.5 size-2.5 rounded-full border border-current"
+                />
               )}
-              <span className={cn(index !== current && "hidden sm:inline")}>{label}</span>
+              <span className={cn(index !== current && "hidden sm:inline")}>
+                {label}
+              </span>
             </li>
           ))}
         </ol>
@@ -134,20 +155,20 @@ export function TeleportNotice({
           : progress.phase === "checking"
             ? ["Spinner", "Teleporting to Cloud", "Starting Cloud…"]
             : progress.phase === "stopping"
-            ? ["Spinner", "Teleporting to Cloud", "Stopping local work…"]
-            : progress.cloudStarted
-              ? [
-                  "Spinner",
-                  paused ? "Cloud agent stopped" : "Agent working in Cloud",
-                  progress.completed < progress.total
-                    ? `Uploading ${files}. Keep your laptop online.`
-                    : "Finishing handoff…",
-                ]
-              : [
-                  "Spinner",
-                  "Teleporting to Cloud",
-                  "Sending the conversation…",
-                ];
+              ? ["Spinner", "Teleporting to Cloud", "Stopping local work…"]
+              : progress.cloudStarted
+                ? [
+                    "Spinner",
+                    paused ? "Cloud agent stopped" : "Agent working in Cloud",
+                    progress.completed < progress.total
+                      ? `Uploading ${files}. Keep your laptop online.`
+                      : "Finishing handoff…",
+                  ]
+                : [
+                    "Spinner",
+                    "Teleporting to Cloud",
+                    "Sending the conversation…",
+                  ];
   const showBar = owner && !complete && !failed;
   const percent = progress.total
     ? Math.max(4, (progress.completed / progress.total) * 100)
@@ -166,7 +187,20 @@ export function TeleportNotice({
             PROMPT_STACK_INLAY_SEGMENT_CLASS,
           )}
         >
-          <AgentMascot identity={thread.id} action={icon === "AlertCircle" ? "error" : complete || !owner ? "success" : paused ? "paused" : "transferring"} animate={!failed && !complete && owner && !paused} size={24} />
+          <AgentMascot
+            identity={thread.id}
+            action={
+              icon === "AlertCircle"
+                ? "error"
+                : complete || !owner
+                  ? "success"
+                  : paused
+                    ? "paused"
+                    : "transferring"
+            }
+            animate={!failed && !complete && owner && !paused}
+            size={44}
+          />
           <span className="shrink-0 text-foreground">{title}</span>
           <span className="min-w-0 truncate text-muted-foreground">
             {detail}

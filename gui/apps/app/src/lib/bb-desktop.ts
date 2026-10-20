@@ -5,9 +5,9 @@ import type {
 } from "@cloudroom/desktop-contract";
 
 export const MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS =
-  "pl-[calc(206px/var(--bb-desktop-zoom,1)-1rem)]";
+  "pl-[calc(238px/var(--bb-desktop-zoom,1)-1rem)]";
 export const MACOS_SIDEBAR_MIN_WIDTH =
-  "calc(206px / var(--bb-desktop-zoom, 1))";
+  "calc(238px / var(--bb-desktop-zoom, 1))";
 export const MACOS_UNZOOMED_CHROME_CLASS =
   "[zoom:calc(1/var(--bb-desktop-zoom,1))]";
 

@@ -2,13 +2,13 @@
 
 Mode: Operate. Ordinary extension of the existing application.
 
-The user wants the cyan, coral, orange and violet rounded square characters from the finished pricing page to perform actions matching real agent activity, in the main conversation and sidebar including child agents. Preserve the current app composition, orange action color, provider logos, Local/Cloud distinctions, approvals, imports, and saved workspace. Do not infer tests, research or subagent work from arbitrary prose or command strings.
+The user wants the cyan, coral, orange and violet rounded square characters from the finished pricing page to perform actions matching real agent activity, in the main conversation. The thread sidebar uses laptop icons for Local and branded cloud icons for Cloud, including child agents. Preserve the current app composition, orange action color, provider logos, Local/Cloud distinctions, approvals, imports, and saved workspace. Do not infer tests, research or subagent work from arbitrary prose or command strings.
 
 ## Direction contract
 
 - Use the approved pricing character face geometry and exact four colors. The mascot identity is stable per thread. Keep the app name and text still.
 - Thinking, reading, searching, typing commands, editing, painting images, delegating, planning, cloud transfers, compaction and waiting have distinct props and gestures. Failed and interrupted outcomes override optimistic provider wording. Unknown tools remain a generic working action.
-- Active operations may loop. Historical rows retain their native icons. Existing provider-owned glyphs/tints remain alongside a live character. Sidebar and recovery cards show terminal poses without loops. Preserve all visible status text and interaction controls.
+- Active operations may loop. Historical rows retain their native icons. Existing provider-owned glyphs/tints remain alongside a live character. Recovery cards show terminal poses without loops. Sidebar mascots are removed at the user’s request. Preserve all visible status text and interaction controls.
 - Share a single IntersectionObserver for live characters. Pause offscreen and when the document is hidden. Respect prefers-reduced-motion. No new animation dependency, model requests or cloud containers.
 - The gallery uses the real app components and is labelled an interactive component preview. Its first viewport shows the four colors performing one chosen action, with selectable activity states. It is not a replacement app layout.
 - Mobile selection controls remain readable and touch sized. The four-character group fits 320px without clipping.
@@ -17,7 +17,7 @@ The user wants the cyan, coral, orange and violet rounded square characters from
 
 Replace generic Mac wording with computer/Local or remove redundant device nouns. Preserve actual platform checks, internal mac protocol/API identifiers, user-defined machine names and macOS-specific features. Keychain guidance only appears on macOS. CLI installation guidance must work from both computer and phone views. Mac downloads remain correctly named. Published Windows/Linux installers are not available yet; website source must not offer a Mac download as their recommendation.
 
-## Implemented extension
+## Earlier extension (3cfd9e4b, superseded by user correction below)
 
 `AgentMascot.tsx` and `.css` retain the pricing source's face paths, 27% body corners and cyan (#08d5ee), coral (#ff6085), orange (#ff941f) and violet (#ad82ff). They add action props without changing the app's Inter typography, theme tokens, shared buttons, row composition or orange action color (#f6821f). Live timeline rows, sidebar rows including children, CLI installation, project copy, teleport and account recovery use the component. Historical completed rows retain native icons; provider-owned glyphs/tints, Local/Cloud marks, status text and controls remain visible.
 
@@ -25,7 +25,7 @@ The typed activity resolver handles pending work, denied approvals, errors and i
 
 The platform-copy diff covers the app, desktop shell, CLI, Connect, server notices and bundled plugin source. Keep Awake host wording and both package descriptions now use computers and SegmentDock. macOS platform handling remains specific, including conditional Keychain guidance.
 
-## Verification and scope
+## Earlier verification and scope (3cfd9e4b)
 
 Turbo's app/server/desktop build and typecheck passed (54 tasks) after the identity corrections. The focused activity, account recovery, provider-presentation and timeline checks passed (19 tests). Desktop menu and Connect worker tests passed before the final copy-only corrections. The repository-wide required scripts gate has existing missing CI helper files and a stale provider-literal baseline; no new provider-ID branches were introduced.
 
@@ -42,3 +42,13 @@ The Impeccable context loader and detector were attempted once and could not exe
 ## Popup investigation
 
 A stale native-looking Claude upgrade window appears over the ChatGPT host app when the desktop rail is hovered. Full-screen captures confirm it persists after closing the expired setup tab, clicking its close control and hiding/reopening the browser panel. SegmentDock is not the host window. The website setup-preview signup code no longer requests popup=yes; it opens a standard tab. This prevents that explicit floating-window request but does not prove the existing orphan is cleared. Automatic browser review rejected inspection and closure of the expired tab because it uses an unsupported internal data error page. The user closed it manually, with no change to the popup. Do not report the popup fixed or restart ChatGPT without arranging the handoff.
+
+## User correction: readable actions and navigation
+
+The user rejected the earlier sidebar mascots and tiny corner props. Their screenshot `/tmp/codex-clipboard-a2e4ebec-15f0-4930-8122-523479e985ae.png` supersedes the earlier review. Use full 18px laptop/cloud location icons in every sidebar row. Keep the four-character logo separate from the sidebar toggle/history controls, including native macOS traffic-light reservations.
+
+Live activity uses an eight-frame SVG sprite strip with the same four colors and face paths. Main working indicators are 56px; live timeline work and recovery notices use 44px characters. Hands, faces and foreground objects change within each frame; no tiny watch or corner status badge. Keep the provider’s actual label beside the character at a readable size. Pause when offscreen/hidden, stop on terminal states, and use a legible static pose for reduced motion. The billing button says “Top up your usage” and opens SegmentDock billing directly, without submitting the obsolete request-for-more-usage form.
+
+Motion thesis: show the current action through a readable pose and object. Continuity comes from stable per-thread color; feedback comes from explicit activity text and settled expressions. Only live activity loops, clipped to its 44–56px square; no new runtime dependency or background timers.
+
+Current correction checks: frozen install passed; final Turbo app/server/desktop build and typecheck passed (54 tasks); 30 focused activity, layout, header-menu and timeline tests passed. The required scripts suite has the same five inherited failures recorded above. Current component captures are in `../review/readable-activity/` at 1280, 873, 390 and 320px; all were opened and checked, with no horizontal overflow or console errors. Live sprite transforms and offscreen pause were verified through rendered DOM/CSS. The gallery intentionally uses a stub desktop API, so clicking its billing button does not establish an external-browser navigation. Installed application and native menu verification are separate delivery checks.

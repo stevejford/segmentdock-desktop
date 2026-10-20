@@ -20,6 +20,7 @@ import {
   SidebarTrigger,
   useCloseMobileSidebar,
 } from "@/components/ui/sidebar.js";
+import { SegmentDockLogo } from "@/components/agent/SegmentDockLogo";
 import { SidebarHistoryNavigationControls } from "@/components/sidebar/SidebarHistoryNavigationControls";
 import {
   ThreadTitleMentionResourcesProvider,
@@ -241,6 +242,7 @@ function SidebarTriggerOverlay({
             )}
           >
             <SidebarTrigger {...triggerProps} />
+            <SegmentDockLogo className="mx-1 size-6" />
             <SidebarHistoryNavigationControls
               onNavigate={closeOnMobile}
               className="gap-0.5"

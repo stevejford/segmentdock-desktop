@@ -7,6 +7,43 @@ const STROKE = {
   strokeLinejoin: "round",
 } as const;
 
+export const SoftCloudIcon: IconSvgElement = [
+  [
+    "path",
+    {
+      d: "M7 19.5h10.5a4 4 0 0 0 .6-7.95A6.1 6.1 0 0 0 6.15 10.1 4.75 4.75 0 0 0 7 19.5Z",
+      ...STROKE,
+      key: "0",
+    },
+  ],
+];
+
+export const SoftCloudOffIcon: IconSvgElement = [
+  [
+    "path",
+    {
+      d: "M8.7 5.6a6.1 6.1 0 0 1 9.4 5.95 4 4 0 0 1 2.8 6.45M6.15 10.1A4.75 4.75 0 0 0 7 19.5h9.7M3 3l18 18",
+      ...STROKE,
+      key: "0",
+    },
+  ],
+];
+
+export const SoftLaptopIcon: IconSvgElement = [
+  [
+    "rect",
+    { x: 4.5, y: 3.5, width: 15, height: 12, rx: 2.8, ...STROKE, key: "0" },
+  ],
+  [
+    "path",
+    {
+      d: "m4.5 15.5-2 3a1.25 1.25 0 0 0 1.1 2h16.8a1.25 1.25 0 0 0 1.1-2l-2-3M10 17.8h4",
+      ...STROKE,
+      key: "1",
+    },
+  ],
+];
+
 const path = (d: string, key: string) =>
   ["path", { d, ...STROKE, key }] as const;
 

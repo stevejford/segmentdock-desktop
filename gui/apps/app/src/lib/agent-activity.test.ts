@@ -4,7 +4,7 @@ import type {
   TimelineImageGenerationWorkRow,
   TimelineToolWorkRow,
 } from "@cloudroom/server-contract";
-import { timelineAgentActivity, sidebarAgentActivity } from "./agent-activity";
+import { timelineAgentActivity } from "./agent-activity";
 
 const base = {
   id: "row",
@@ -105,7 +105,10 @@ describe("activity truth", () => {
       toolArgs: null,
       output: "",
       approvalStatus: null,
-      presentation: { label: { pending: "Running tests", completed: "Tests passed" }, icon: { glyph: "Terminal" } },
+      presentation: {
+        label: { pending: "Running tests", completed: "Tests passed" },
+        icon: { glyph: "Terminal" },
+      },
     };
     expect(timelineAgentActivity(row)).toEqual({
       action: "working",
@@ -113,25 +116,36 @@ describe("activity truth", () => {
     });
   });
 
-  it("stops historical action loops and preserves settled errors in the sidebar", () => {
+  it("stops historical action loops", () => {
     expect(timelineAgentActivity({ ...command, status: "completed" })).toEqual({
       action: "coding",
       animate: false,
     });
-    expect(sidebarAgentActivity("queued-failed")).toEqual({
-      action: "error",
-      animate: false,
-    });
-    expect(sidebarAgentActivity("waiting-for-input")).toEqual({
-      action: "waiting",
-      animate: true,
-    });
-    expect(sidebarAgentActivity("queued-failed", "running")).toEqual({ action: "error", animate: false });
   });
 
   it("waits for a requested stop before showing the stopped pose", () => {
-    const row = { id: "stop", threadId: "thread", turnId: null, sourceSeqStart: 1, sourceSeqEnd: 1, startedAt: 1, createdAt: 1, kind: "system" as const, systemKind: "operation" as const, operationKind: "thread-interrupted" as const, title: "Stop requested", detail: null, completedAt: null };
-    expect(timelineAgentActivity({ ...row, status: "pending" })).toEqual({ action: "waiting", animate: true });
-    expect(timelineAgentActivity({ ...row, status: "interrupted" })).toEqual({ action: "paused", animate: false });
+    const row = {
+      id: "stop",
+      threadId: "thread",
+      turnId: null,
+      sourceSeqStart: 1,
+      sourceSeqEnd: 1,
+      startedAt: 1,
+      createdAt: 1,
+      kind: "system" as const,
+      systemKind: "operation" as const,
+      operationKind: "thread-interrupted" as const,
+      title: "Stop requested",
+      detail: null,
+      completedAt: null,
+    };
+    expect(timelineAgentActivity({ ...row, status: "pending" })).toEqual({
+      action: "waiting",
+      animate: true,
+    });
+    expect(timelineAgentActivity({ ...row, status: "interrupted" })).toEqual({
+      action: "paused",
+      animate: false,
+    });
   });
 });

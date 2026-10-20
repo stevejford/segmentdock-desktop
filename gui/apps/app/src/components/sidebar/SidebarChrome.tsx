@@ -11,6 +11,7 @@ import {
 } from "@/lib/bb-desktop";
 import { useDesktopWindowState } from "@/hooks/useDesktopWindowState";
 import { SidebarHistoryNavigationControls } from "./SidebarHistoryNavigationControls";
+import { SegmentDockLogo } from "@/components/agent/SegmentDockLogo";
 
 export function SidebarTopReserveRow({ testId }: { testId: string }) {
   const closeOnMobile = useCloseMobileSidebar();
@@ -27,10 +28,13 @@ export function SidebarTopReserveRow({ testId }: { testId: string }) {
       data-testid={testId}
       className={cn(
         CHROME_ROW_CLASS,
-        "shrink-0 justify-end px-2",
+        "shrink-0 justify-end gap-2 px-2",
         usesDesktopChrome && MACOS_WINDOW_DRAG_CLASS,
       )}
     >
+      {!controlsLiveInWindowCapsule && (
+        <SegmentDockLogo className="ml-11 mr-auto" />
+      )}
       {controlsLiveInWindowCapsule ? null : (
         <SidebarHistoryNavigationControls
           onNavigate={closeOnMobile}

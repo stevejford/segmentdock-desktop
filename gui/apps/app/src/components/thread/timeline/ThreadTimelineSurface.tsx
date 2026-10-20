@@ -259,7 +259,19 @@ export function ThreadTimelineSurface({
         ) : null}
         {hostConnectionNotice ? (
           <TimelineStatusIndicator
-            label={<span className="flex items-center gap-2"><AgentMascot identity={threadId} action={hostConnectionNotice.tone === "error" ? "error" : "waiting"} animate={hostConnectionNotice.tone === "pending"} size={24}/>{hostConnectionNotice.label}</span>}
+            label={
+              <span className="flex items-center gap-2">
+                <AgentMascot
+                  identity={threadId}
+                  action={
+                    hostConnectionNotice.tone === "error" ? "error" : "waiting"
+                  }
+                  animate={hostConnectionNotice.tone === "pending"}
+                  size={44}
+                />
+                {hostConnectionNotice.label}
+              </span>
+            }
             className={
               hostConnectionNotice.tone === "error"
                 ? "mt-4 text-destructive"
@@ -272,7 +284,16 @@ export function ThreadTimelineSurface({
             key={ongoingIndicatorKey}
             animate={showOngoingIndicator}
             identity={threadId}
-            action={showActiveThinking ? "thinking" : threadRuntimeDisplayStatus === "host-reconnecting" ? "waiting" : threadRuntimeDisplayStatus === "provisioning" || threadRuntimeDisplayStatus === "starting" ? "transferring" : "working"}
+            action={
+              showActiveThinking
+                ? "thinking"
+                : threadRuntimeDisplayStatus === "host-reconnecting"
+                  ? "waiting"
+                  : threadRuntimeDisplayStatus === "provisioning" ||
+                      threadRuntimeDisplayStatus === "starting"
+                    ? "transferring"
+                    : "working"
+            }
             details={activeThinkingDetails}
             reasoningId={activeThinking?.id}
             isThinking={showActiveThinking}

@@ -3,6 +3,9 @@ import { Button } from "@cloudroom/shared-ui/button";
 import { AgentMascot } from "./AgentMascot";
 import { TimelineWorkingIndicator } from "@/components/thread/timeline/TimelineWorkingIndicator";
 import { CloudQuotaRecoveryNotice } from "@/components/CloudQuotaRecoveryNotice";
+import { CloudUsageLimitNotice } from "@/components/CloudUsageLimitNotice";
+import { SegmentDockLogo } from "./SegmentDockLogo";
+import { Icon } from "@cloudroom/shared-ui/icon";
 import type { AgentAction } from "@/lib/agent-activity";
 
 export default { title: "SegmentDock/Agent activity" };
@@ -48,7 +51,7 @@ export function Actions() {
               color={color}
               action={selected.action}
               animate={active}
-                size="clamp(40px, 11vw, 68px)"
+              size="clamp(40px, 11vw, 68px)"
             />
           ))}
         </div>
@@ -88,7 +91,7 @@ export function Actions() {
             <AgentMascot
               identity="preview-thread"
               action={selected.action}
-              size={28}
+              size={56}
             />
             {selected.label}
           </p>
@@ -114,12 +117,27 @@ export function Actions() {
                 animate={
                   !["paused", "error", "success"].includes(activity.action)
                 }
-                size={42}
+                size={56}
               />
               <span className="text-base">{activity.label}</span>
             </div>
           ))}
         </div>
+      </section>
+      <section className="space-y-4" aria-label="Navigation and billing">
+        <h2 className="text-lg font-semibold">Navigation and billing</h2>
+        <div className="flex items-center gap-4">
+          <SegmentDockLogo />
+          <span className="flex items-center gap-2">
+            <Icon name="Laptop" className="size-5" />
+            Local
+          </span>
+          <span className="flex items-center gap-2">
+            <Icon name="Cloud" className="size-5 text-primary" />
+            Cloud
+          </span>
+        </div>
+        <CloudUsageLimitNotice threadId="preview-thread" />
       </section>
     </main>
   );

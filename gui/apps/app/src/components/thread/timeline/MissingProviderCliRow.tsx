@@ -9,7 +9,10 @@ import {
   hasProviderCliAction,
   useProviderCliInstallRunner,
 } from "@/components/provider-cli/provider-cli-install";
-import { autoStartProviderCliInstall, providerCliJobKey } from "@/components/provider-cli/provider-cli-install-store";
+import {
+  autoStartProviderCliInstall,
+  providerCliJobKey,
+} from "@/components/provider-cli/provider-cli-install-store";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useHostProviderCliStatus } from "@/hooks/queries/system-queries";
 import { useThread } from "@/hooks/queries/thread-queries";
@@ -58,7 +61,8 @@ export function MissingProviderCliRow({
   const retryAfterInstall = useRef(false);
   // Install silently, then retry (ADR 0193). The button is only a fallback when that fails.
   useEffect(() => {
-    if (!hostId || !issue || status?.installed || !hasProviderCliAction(issue)) return;
+    if (!hostId || !issue || status?.installed || !hasProviderCliAction(issue))
+      return;
     retryAfterInstall.current = true;
     autoStartProviderCliInstall({ hostId, issue });
   }, [hostId, issue, status?.installed]);
@@ -72,7 +76,14 @@ export function MissingProviderCliRow({
   return (
     <div className={cn("flex flex-col gap-3 py-1", className)}>
       <p className="flex items-center gap-2.5 text-base font-semibold text-foreground">
-        <AgentMascot identity={threadId} action={status?.installed ? "success" : installing ? "coding" : "error"} animate={installing} size={24} />
+        <AgentMascot
+          identity={threadId}
+          action={
+            status?.installed ? "success" : installing ? "coding" : "error"
+          }
+          animate={installing}
+          size={44}
+        />
         {status?.installed
           ? `${name} CLI is installed`
           : installing

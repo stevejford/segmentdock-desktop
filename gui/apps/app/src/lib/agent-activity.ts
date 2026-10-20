@@ -1,5 +1,4 @@
 import { isBackgroundCommandTaskType } from "@cloudroom/domain";
-import type { ThreadListIndicatorKind } from "@cloudroom/client-core";
 import type {
   ThreadTimelineViewRow,
   TimelineViewWorkRow,
@@ -68,7 +67,10 @@ function workAction(row: TimelineViewWorkRow): AgentAction {
     case "plan-steps":
       return "planning";
     case "approval":
-      return row.approvalKind === "permission-grant" && row.lifecycle === "resolving" ? "transferring" : "waiting";
+      return row.approvalKind === "permission-grant" &&
+        row.lifecycle === "resolving"
+        ? "transferring"
+        : "waiting";
     case "question":
       return row.lifecycle === "resolving" ? "transferring" : "waiting";
     case "tool":
@@ -124,7 +126,10 @@ export function timelineAgentActivity(
       case "parent-change":
         return { action: "delegating", animate: row.status === "pending" };
       case "thread-interrupted":
-        return { action: row.status === "pending" ? "waiting" : "paused", animate: row.status === "pending" };
+        return {
+          action: row.status === "pending" ? "waiting" : "paused",
+          animate: row.status === "pending",
+        };
       case "warning":
       case "deprecation":
         return { action: "error", animate: false };
@@ -143,35 +148,4 @@ export function timelineAgentActivity(
     action: row.status === "pending" ? "working" : "success",
     animate: row.status === "pending",
   };
-}
-
-export function sidebarAgentActivity(
-  kind: ThreadListIndicatorKind,
-  pluginTone?: "default" | "running" | "success" | "error",
-): AgentActivity {
-  if (kind === "unread-error" || kind === "queued-failed") return { action: "error", animate: false };
-  if (pluginTone === "error") return { action: "error", animate: false };
-  if (pluginTone === "success") return { action: "success", animate: false };
-  if (pluginTone === "running") return { action: "working", animate: true };
-  switch (kind) {
-    case "waiting-for-input":
-    case "queued-waiting":
-      return { action: "waiting", animate: true };
-    case "workflow":
-    case "background-agent":
-      return { action: "delegating", animate: true };
-    case "background-command":
-      return { action: "coding", animate: true };
-    case "plan-mode":
-    case "goal":
-      return { action: "planning", animate: true };
-    case "runtime":
-    case "working-draft":
-      return { action: "working", animate: true };
-    case "unread-success":
-      return { action: "success", animate: false };
-    case "draft":
-    case "none":
-      return { action: "idle", animate: false };
-  }
 }

@@ -5,7 +5,7 @@ import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 
-const INDICATOR_HEADER_CLASS_NAME = "min-h-7 items-center";
+const INDICATOR_HEADER_CLASS_NAME = "min-h-14 items-center text-base";
 
 interface TimelineWorkingIndicatorProps {
   label?: string;
@@ -28,7 +28,14 @@ export function TimelineWorkingIndicator({
 }: TimelineWorkingIndicatorProps) {
   const resolvedLabel = label ?? (isThinking ? "Thinking…" : "Working...");
   const hasDetails = (details?.trim().length ?? 0) > 0;
-  const mascot = <AgentMascot identity={identity} action={action ?? (isThinking ? "thinking" : "working")} animate={animate} size={28} />;
+  const mascot = (
+    <AgentMascot
+      identity={identity}
+      action={action ?? (isThinking ? "thinking" : "working")}
+      animate={animate}
+      size={56}
+    />
+  );
 
   if (isThinking || hasDetails) {
     return (
@@ -55,7 +62,12 @@ export function TimelineWorkingIndicator({
 
   return (
     <TimelineStatusIndicator
-      label={<>{mascot}<span className="min-w-0 break-words">{resolvedLabel}</span></>}
+      label={
+        <>
+          {mascot}
+          <span className="min-w-0 break-words">{resolvedLabel}</span>
+        </>
+      }
       className={cn("mt-4 flex gap-2", INDICATOR_HEADER_CLASS_NAME)}
     />
   );

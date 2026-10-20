@@ -1,3 +1,4 @@
+import { SoftCloudIcon, SoftCloudOffIcon, SoftLaptopIcon } from "./icon-soft";
 import type { IconSvgElement } from "@hugeicons/react";
 import {
   AiBrain01Icon,
@@ -29,8 +30,6 @@ import {
   CircleArrowShrink01Icon,
   CleanIcon,
   Clock01Icon,
-  CloudIcon,
-  CloudOffIcon,
   Coffee02Icon,
   CollapseIcon,
   Cursor01Icon,
@@ -60,7 +59,6 @@ import {
   GridViewIcon,
   Image01Icon,
   InternetIcon,
-  LaptopIcon,
   Layers01Icon,
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
@@ -244,8 +242,8 @@ export const EXTENDED_ICON_MAP: ExtendedIconMap = {
   CircleArrowShrink: CircleArrowShrink01Icon,
   Clean: CleanIcon,
   Clock: Clock01Icon,
-  Cloud: CloudIcon,
-  CloudOff: CloudOffIcon,
+  Cloud: SoftCloudIcon,
+  CloudOff: SoftCloudOffIcon,
   Coffee: Coffee02Icon,
   Columns2: LayoutTwoColumnIcon,
   CornerDownLeft: ArrowMoveDownLeftIcon,
@@ -283,7 +281,7 @@ export const EXTENDED_ICON_MAP: ExtendedIconMap = {
   Globe: InternetIcon,
   GridView: GridViewIcon,
   Image: Image01Icon,
-  Laptop: LaptopIcon,
+  Laptop: SoftLaptopIcon,
   Layers: Layers01Icon,
   Limitation: LimitationIcon,
   Link: Link01Icon,

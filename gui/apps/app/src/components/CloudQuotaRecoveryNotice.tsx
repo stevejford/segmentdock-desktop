@@ -12,11 +12,22 @@ export function CloudQuotaRecoveryNotice({
   return (
     <PromptStackCard
       ariaLabel="Codex account recovery"
-      className="space-y-2 p-3 text-xs"
+      className="space-y-2 p-3 text-sm"
     >
       <div role="status">
-        <p className="flex items-center gap-2 text-sm font-medium">
-          <AgentMascot identity={threadId} action={recovery.state === "continued" ? "success" : recovery.state === "cancelled" ? "paused" : "transferring"} animate={recovery.state === "pending"} size={24} />
+        <p className="flex items-center gap-3 text-base font-medium">
+          <AgentMascot
+            identity={threadId}
+            action={
+              recovery.state === "continued"
+                ? "success"
+                : recovery.state === "cancelled"
+                  ? "paused"
+                  : "transferring"
+            }
+            animate={recovery.state === "pending"}
+            size={44}
+          />
           {recovery.state === "continued"
             ? "Codex account switched"
             : recovery.state === "cancelled"
