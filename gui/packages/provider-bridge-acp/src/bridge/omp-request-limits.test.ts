@@ -34,12 +34,41 @@ describe("omp OpenRouter request limits", () => {
   };
 
   it("sends an explicit completion limit when OpenRouter would choose a default", () => {
-    const payload = { model: "qwen/qwen3.8-max-prime", messages: [], stream: true };
+    const payload = {
+      model: "qwen/qwen3.8-max-prime",
+      messages: [],
+      stream: true,
+    };
     expect(request(payload, model)).toEqual({
       ...payload,
       max_completion_tokens: 32768,
     });
     expect(payload).not.toHaveProperty("max_completion_tokens");
+  });
+
+  it.each([{ input: [] }, { input: "Build it" }])(
+    "uses a Responses output limit for the native OpenRouter API with $input",
+    (input) => {
+      const payload = {
+        model: "qwen/qwen3.8-max-prime",
+        ...input,
+        stream: true,
+        reasoning: { effort: "medium" },
+      };
+      expect(request(payload, { ...model, api: "openrouter" })).toEqual({
+        ...payload,
+        max_output_tokens: 32768,
+      });
+      expect(payload).not.toHaveProperty("max_output_tokens");
+    },
+  );
+
+  it("keeps completion limits for native OpenRouter requests using legacy chat transport", () => {
+    const payload = { messages: [], reasoning: { effort: "medium" } };
+    expect(request(payload, { ...model, api: "openrouter" })).toEqual({
+      ...payload,
+      max_completion_tokens: 32768,
+    });
   });
 
   it.each(["max_tokens", "max_completion_tokens", "max_output_tokens"])(
@@ -50,11 +79,30 @@ describe("omp OpenRouter request limits", () => {
     },
   );
 
+  it.each(["max_tokens", "max_completion_tokens", "max_output_tokens"])(
+    "preserves an explicit %s on both native OpenRouter transports",
+    (field) => {
+      for (const payload of [{ input: [] }, { messages: [] }]) {
+        expect(
+          request(
+            { ...payload, [field]: 65536 },
+            {
+              ...model,
+              api: "openrouter",
+            },
+          ),
+        ).toBeUndefined();
+      }
+    },
+  );
+
   it("uses the correct field for Responses and Anthropic requests", () => {
-    expect(request({ input: "Build it" }, { ...model, api: "openai-responses" }))
-      .toEqual({ input: "Build it", max_output_tokens: 32768 });
-    expect(request({ messages: [] }, { ...model, api: "anthropic-messages" }))
-      .toEqual({ messages: [], max_tokens: 32768 });
+    expect(
+      request({ input: "Build it" }, { ...model, api: "openai-responses" }),
+    ).toEqual({ input: "Build it", max_output_tokens: 32768 });
+    expect(
+      request({ messages: [] }, { ...model, api: "anthropic-messages" }),
+    ).toEqual({ messages: [], max_tokens: 32768 });
   });
 
   it("respects a smaller model output maximum", () => {
@@ -63,12 +111,29 @@ describe("omp OpenRouter request limits", () => {
     });
   });
 
+  it("respects the native OpenRouter Responses model output maximum", () => {
+    expect(
+      request({ input: [] }, { ...model, api: "openrouter", maxTokens: 8192 }),
+    ).toEqual({ input: [], max_output_tokens: 8192 });
+  });
+
   it("leaves room for output after an explicit reasoning budget", () => {
     const payload = { reasoning: { max_tokens: 40000 } };
     expect(request(payload, model)).toEqual({
       ...payload,
       max_completion_tokens: 44096,
     });
+  });
+
+  it("leaves room for native OpenRouter Responses reasoning within the model maximum", () => {
+    const payload = { input: [], reasoning: { max_tokens: 40000 } };
+    expect(request(payload, { ...model, api: "openrouter" })).toEqual({
+      ...payload,
+      max_output_tokens: 44096,
+    });
+    expect(
+      request(payload, { ...model, api: "openrouter", maxTokens: 42000 }),
+    ).toEqual({ ...payload, max_output_tokens: 42000 });
   });
 
   it("does not alter other providers or invalid explicit limits", () => {
@@ -114,7 +179,10 @@ describe("omp extension launch lifecycle", () => {
     } finally {
       wrapper.cleanup();
     }
-    const other = prepareOmpRequestLimitExtension({ command: "opencode", args: ["acp"] });
+    const other = prepareOmpRequestLimitExtension({
+      command: "opencode",
+      args: ["acp"],
+    });
     expect(other.args).toEqual(["acp"]);
     other.cleanup();
   });

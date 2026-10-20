@@ -19,7 +19,9 @@ export default function segmentDockRequestLimits(omp) {
     const modelLimit = Number.isFinite(model.maxTokens) && model.maxTokens >= 1
       ? Math.floor(model.maxTokens)
       : minimum;
-    const field = typeof model.api === "string" && model.api.includes("responses")
+    const isResponses = (typeof model.api === "string" && model.api.includes("responses"))
+      || (model.api === "openrouter" && "input" in payload);
+    const field = isResponses
       ? "max_output_tokens"
       : model.api === "anthropic-messages" ? "max_tokens" : "max_completion_tokens";
     return { ...payload, [field]: Math.min(minimum, modelLimit) };
