@@ -137,7 +137,7 @@ it("keeps automatic selection and rename/remove controls available", async () =>
   expect(await screen.findByRole("menuitem", { name: /Remove/ })).toBeTruthy();
 });
 
-it("does not treat a remembered email as connected and starts sign-in only after Connect", async () => {
+it("starts a fresh sign-in after Connect without reusing a remembered identity", async () => {
   state.accounts = [
     { ...account("local"), connectionState: "missing", needsSignIn: true },
   ];
@@ -149,7 +149,7 @@ it("does not treat a remembered email as connected and starts sign-in only after
   expect(state.openUrl).not.toHaveBeenCalled();
   fireEvent.click(connect);
   await waitFor(() =>
-    expect(state.call).toHaveBeenCalledWith("claude.start", { mac: true }),
+    expect(state.call).toHaveBeenCalledWith("claude.start", null),
   );
   expect(state.openUrl).toHaveBeenCalledWith(
     "https://claude.ai/oauth/authorize",
@@ -158,6 +158,18 @@ it("does not treat a remembered email as connected and starts sign-in only after
   await screen.findByRole("button", {
     name: "Connect Claude Code account local@example.com",
   });
+});
+
+it("marks a legacy account with omitted connection state as unverified", async () => {
+  state.accounts = [{ ...account("local", true), connectionState: undefined }];
+  render(<AccountsSection provider="claude-code" />);
+  const local = await screen.findByRole("group", {
+    name: "local@example.com account",
+  });
+  expect(
+    within(local).getByText("Connection could not be checked"),
+  ).toBeTruthy();
+  expect(state.openUrl).not.toHaveBeenCalled();
 });
 
 it("keeps mutation errors visible and offers an explicit retry", async () => {

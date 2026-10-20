@@ -105,6 +105,7 @@ function AccountTile({
 }) {
   const [editing, setEditing] = useState(false);
   const local = account.id === LOCAL;
+  const connectionState = account.connectionState ?? "unknown";
   const fallback =
     account.email ?? (local ? "This computer" : `Account ${index + 1}`);
   const name = account.name ?? fallback;
@@ -121,9 +122,9 @@ function AccountTile({
     .filter(Boolean)
     .join(" · ");
   const status =
-    account.connectionState === "missing"
+    connectionState === "missing"
       ? "Sign-in needed"
-      : account.connectionState === "unknown"
+      : connectionState === "unknown"
         ? "Connection could not be checked"
         : account.limitedUntil
           ? `Limit hit · resets in ${until(account.limitedUntil)}`
@@ -438,7 +439,7 @@ export function AccountsList({
   provider: Provider;
   accounts: AccountView[];
   disabled?: boolean;
-  onConnect: () => void;
+  onConnect: (account: AccountView) => void;
   onUse: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onRemove: (id: string) => void;
@@ -454,7 +455,7 @@ export function AccountsList({
               account={account}
               provider={provider}
               disabled={disabled}
-              onSignIn={onConnect}
+              onSignIn={() => onConnect(account)}
             />
           ) : (
             <AccountTile
@@ -562,7 +563,9 @@ export function AccountsSection({ provider }: { provider: Provider }) {
           provider={provider}
           accounts={accounts}
           disabled={pending || adding !== null}
-          onConnect={() => setAdding("mac")}
+          onConnect={(account) =>
+            setAdding(account.connectionState === "connected" ? "mac" : "new")
+          }
           onUse={(id) =>
             void run(() => rpc.call("accounts.use", { provider, id }))
           }

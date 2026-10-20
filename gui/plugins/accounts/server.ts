@@ -254,18 +254,26 @@ export default async function plugin(bb: BbPluginApi) {
       localClaudeEmail(),
       localConnection("claude-code"),
     ]);
+    const localState =
+      accounts.length > 0 &&
+      connection.email === null &&
+      connection.state === "connected"
+        ? "unknown"
+        : connection.state;
+    const email =
+      connection.email ?? (localState === "connected" ? null : localEmail);
     const rows: AccountView[] = ids().map((id) => {
       const account = accounts.find((entry) => entry.id === id);
       const measured = usage.get(id);
       return {
         id,
         name: account?.name ?? null,
-        email: id === LOCAL ? localEmail : (account?.email ?? null),
+        email: id === LOCAL ? email : (account?.email ?? null),
         plan: account?.plan ?? null,
-        inUse: id === using && (id !== LOCAL || connection.state !== "missing"),
+        inUse: id === using && (id !== LOCAL || localState !== "missing"),
         connectionState:
           id === LOCAL
-            ? connection.state
+            ? localState
             : measured?.signInAgain
               ? "missing"
               : "connected",
@@ -277,7 +285,7 @@ export default async function plugin(bb: BbPluginApi) {
             ? { ...window, usedPercent: 0, resetsAt: null }
             : window,
         ),
-        needsSignIn: id === LOCAL && connection.state === "missing",
+        needsSignIn: id === LOCAL && localState === "missing",
       };
     });
     // Keep the Mac's Claude login visible until it is added again (ADR 0197).
@@ -286,10 +294,10 @@ export default async function plugin(bb: BbPluginApi) {
       rows.unshift({
         id: LOCAL,
         name: null,
-        email: localEmail,
+        email,
         plan: null,
         inUse: false,
-        connectionState: connection.state,
+        connectionState: localState,
         limitedUntil: null,
         error: null,
         windows: [],
