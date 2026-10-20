@@ -115,7 +115,7 @@ export function DesktopUpdateBanner() {
             <strong>A new version of SegmentDock is ready.</strong> Restart to
             update.{" "}
             {desktopInfo.installNeedsPassword
-              ? "Enter your Mac password once, and future updates install by themselves."
+              ? "Enter your computer password once, and future updates install by themselves."
               : "Running agents resume automatically."}
           </>
         ) : (

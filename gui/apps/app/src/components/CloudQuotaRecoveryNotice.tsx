@@ -1,10 +1,13 @@
 import type { CloudQuotaRecovery } from "@cloudroom/domain";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
+import { AgentMascot } from "@/components/agent/AgentMascot";
 
 export function CloudQuotaRecoveryNotice({
   recovery,
+  threadId,
 }: {
   recovery: CloudQuotaRecovery;
+  threadId: string;
 }) {
   return (
     <PromptStackCard
@@ -12,7 +15,8 @@ export function CloudQuotaRecoveryNotice({
       className="space-y-2 p-3 text-xs"
     >
       <div role="status">
-        <p className="text-sm font-medium">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <AgentMascot identity={threadId} action={recovery.state === "continued" ? "success" : recovery.state === "cancelled" ? "paused" : "transferring"} animate={recovery.state === "pending"} size={24} />
           {recovery.state === "continued"
             ? "Codex account switched"
             : recovery.state === "cancelled"

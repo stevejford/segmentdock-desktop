@@ -46,6 +46,7 @@ interface ExpandableTimelineRowProps {
   leadingIconFallback?: IconName;
   leadingIconUrl?: string;
   leadingIconStyle?: CSSProperties;
+  leadingContent?: ReactNode;
   headerClassName?: string;
   summaryClassName?: string;
   onTitleAction?: TimelineTitleActionResolver;
@@ -89,6 +90,7 @@ function ExpandableTimelineRowComponent({
   leadingIconFallback,
   leadingIconUrl,
   leadingIconStyle,
+  leadingContent,
   onTitleAction,
   renderBody,
   reasoningExpansionKey,
@@ -207,12 +209,12 @@ function ExpandableTimelineRowComponent({
             summaryClassName,
           )}
         >
-          <TimelineLeadingIcon
+          {leadingContent ?? <TimelineLeadingIcon
             icon={leadingIcon}
             fallback={leadingIconFallback}
             iconUrl={leadingIconUrl}
             style={leadingIconStyle}
-          />
+          />}
           {titleContent ?? (
             <TimelineTitleView
               title={title}

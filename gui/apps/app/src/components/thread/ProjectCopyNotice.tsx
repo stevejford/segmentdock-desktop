@@ -2,6 +2,7 @@ import { useReducer } from "react";
 import type { Thread } from "@cloudroom/domain";
 import { Button } from "@cloudroom/shared-ui/button";
 import { Icon } from "@cloudroom/shared-ui/icon";
+import { AgentMascot } from "@/components/agent/AgentMascot";
 import { GithubFaviconIcon } from "@/components/pull-request/GithubFaviconIcon";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { useRetryProjectCopy } from "@/hooks/queries/cloudroom-queries";
@@ -28,12 +29,13 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
       : cloning
         ? ["Cloning from GitHub", "New Cloud project"]
         : progress.total
-          ? ["Copying from your Mac", `${megabytes(progress.completed)} of ${megabytes(progress.total)} MB${progress.secondsLeft === undefined ? "" : ` · ${timeLeft(progress.secondsLeft)}`}`]
-          : ["Preparing files on your Mac", "New Cloud project"];
+          ? ["Copying from your computer", `${megabytes(progress.completed)} of ${megabytes(progress.total)} MB${progress.secondsLeft === undefined ? "" : ` · ${timeLeft(progress.secondsLeft)}`}`]
+          : ["Preparing files on your computer", "New Cloud project"];
     return (
       <PromptStackCard ariaLabel="Project copy progress" className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4">
         <div role="status" className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-sm">
-          {cloning ? <GithubFaviconIcon className="text-foreground" /> : <Icon name={waiting ? "FolderSync" : "Laptop"} aria-hidden className="size-4 shrink-0 text-foreground" />}
+          <AgentMascot identity={thread.id} action={waiting ? "paused" : "transferring"} animate={!waiting} size={24} />
+          {cloning && <GithubFaviconIcon className="text-foreground" />}
           <span className="shrink-0 font-medium text-foreground">{title}</span>
           <span aria-hidden className="text-subtle-foreground">·</span>
           <span className="truncate text-muted-foreground">{detail}</span>
@@ -58,7 +60,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
     <PromptStackCard ariaLabel="Project copy progress" className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4">
       <div role="status" className="flex items-start gap-3 p-3">
         <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">
-          <Icon name="AlertTriangle" aria-hidden className="size-4" />
+          <AgentMascot identity={thread.id} action="error" size={24} />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">Project files didn't copy</p>

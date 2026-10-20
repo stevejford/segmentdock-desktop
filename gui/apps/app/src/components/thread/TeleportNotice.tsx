@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer } from "react";
 import type { TeleportLocalStep, Thread } from "@cloudroom/domain";
 import { Icon } from "@cloudroom/shared-ui/icon";
+import { AgentMascot } from "@/components/agent/AgentMascot";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
 import {
   PromptStackCard,
@@ -23,10 +24,10 @@ const LOCAL_STEPS: [TeleportLocalStep, string][] = [
   ["stopping", "Stop cloud agent"],
   ["downloading", "Download chat"],
   ["copying", "Copy code"],
-  ["switching", "Switch to Mac"],
+  ["switching", "Switch to Local"],
 ];
 
-export function TeleportLocalNotice({ step = "stopping" }: { step?: TeleportLocalStep }) {
+export function TeleportLocalNotice({ step = "stopping", threadId }: { step?: TeleportLocalStep; threadId: string }) {
   const current = LOCAL_STEPS.findIndex(([id]) => id === step);
   return (
     <PromptStackCard
@@ -64,7 +65,7 @@ export function TeleportLocalNotice({ step = "stopping" }: { step?: TeleportLoca
                   <Icon name="Check" aria-hidden className="size-2.5" />
                 </span>
               ) : index === current ? (
-                <Icon name="Spinner" aria-hidden className="size-3.5 animate-spin text-primary" />
+                <AgentMascot identity={threadId} action="transferring" animate size={20} />
               ) : (
                 <span aria-hidden className="mx-0.5 size-2.5 rounded-full border border-current" />
               )}
@@ -165,16 +166,7 @@ export function TeleportNotice({
             PROMPT_STACK_INLAY_SEGMENT_CLASS,
           )}
         >
-          <Icon
-            name={icon}
-            aria-hidden
-            className={cn(
-              "size-3.5 shrink-0 text-muted-foreground",
-              icon === "Spinner" && "animate-spin text-foreground",
-              icon === "CircleCheck" && "text-primary",
-              icon === "AlertCircle" && "text-destructive",
-            )}
-          />
+          <AgentMascot identity={thread.id} action={icon === "AlertCircle" ? "error" : complete || !owner ? "success" : paused ? "paused" : "transferring"} animate={!failed && !complete && owner && !paused} size={24} />
           <span className="shrink-0 text-foreground">{title}</span>
           <span className="min-w-0 truncate text-muted-foreground">
             {detail}

@@ -19,6 +19,7 @@ import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
 import { TimelineReasoningExpansionProvider } from "./TimelineReasoningExpansion.js";
 import { TimelineWorkingIndicator } from "./TimelineWorkingIndicator.js";
+import { AgentMascot } from "@/components/agent/AgentMascot";
 import type {
   ThreadTimelineForkMessageHandler,
   ThreadTimelineEditMessageHandler,
@@ -258,7 +259,7 @@ export function ThreadTimelineSurface({
         ) : null}
         {hostConnectionNotice ? (
           <TimelineStatusIndicator
-            label={hostConnectionNotice.label}
+            label={<span className="flex items-center gap-2"><AgentMascot identity={threadId} action={hostConnectionNotice.tone === "error" ? "error" : "waiting"} animate={hostConnectionNotice.tone === "pending"} size={24}/>{hostConnectionNotice.label}</span>}
             className={
               hostConnectionNotice.tone === "error"
                 ? "mt-4 text-destructive"
@@ -269,6 +270,9 @@ export function ThreadTimelineSurface({
         <HeightTransition visible={showOngoingIndicator}>
           <TimelineWorkingIndicator
             key={ongoingIndicatorKey}
+            animate={showOngoingIndicator}
+            identity={threadId}
+            action={showActiveThinking ? "thinking" : threadRuntimeDisplayStatus === "host-reconnecting" ? "waiting" : threadRuntimeDisplayStatus === "provisioning" || threadRuntimeDisplayStatus === "starting" ? "transferring" : "working"}
             details={activeThinkingDetails}
             reasoningId={activeThinking?.id}
             isThinking={showActiveThinking}

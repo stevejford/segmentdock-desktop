@@ -1,0 +1,364 @@
+.agent-mascot {
+  --mascot-color: #ff941f;
+  --mascot-buddy: #ad82ff;
+  --mascot-ink: #101416;
+  --mascot-paper: #f3efeb;
+  position: relative;
+  display: inline-block;
+  width: var(--mascot-size);
+  height: var(--mascot-size);
+  flex: 0 0 auto;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.agent-mascot[data-color="cyan"] {
+  --mascot-color: #08d5ee;
+  --mascot-buddy: #ff6085;
+}
+.agent-mascot[data-color="coral"] {
+  --mascot-color: #ff6085;
+  --mascot-buddy: #ff941f;
+}
+.agent-mascot[data-color="violet"] {
+  --mascot-color: #ad82ff;
+  --mascot-buddy: #08d5ee;
+}
+.agent-mascot .mascot-actor {
+  position: absolute;
+  inset: 0 10% 10% 0;
+  transform: rotate(-5deg);
+}
+.agent-mascot .mascot-body {
+  position: absolute;
+  inset: 5%;
+  border-radius: 27%;
+  background: var(--mascot-color);
+  box-shadow:
+    inset 2px 3px 3px #ffffff4d,
+    inset -2px -3px 3px #00000024;
+}
+.agent-mascot .mascot-face {
+  position: absolute;
+  inset: 5%;
+  width: 90%;
+  height: 90%;
+  overflow: visible;
+}
+.agent-mascot .mascot-eyes {
+  fill: var(--mascot-ink);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-mascot
+  :is(
+    .mascot-smile,
+    .mascot-happy-eyes,
+    .mascot-closed-eyes,
+    .mascot-flat-mouth,
+    .mascot-frown,
+    .mascot-brows
+  ) {
+  stroke: var(--mascot-ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.agent-mascot .mascot-grin {
+  fill: var(--mascot-ink);
+}
+.agent-mascot
+  :is(
+    .mascot-happy-eyes,
+    .mascot-closed-eyes,
+    .mascot-brows,
+    .mascot-grin,
+    .mascot-flat-mouth,
+    .mascot-frown
+  ) {
+  display: none;
+}
+.agent-mascot .mascot-prop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.agent-mascot[data-action="idle"] .mascot-prop {
+  display: none;
+}
+.agent-mascot:is(
+    [data-action="coding"],
+    [data-action="reading"],
+    [data-action="planning"],
+    [data-action="compacting"]
+  )
+  .mascot-gaze {
+  transform: translateY(3px);
+}
+.agent-mascot[data-action="thinking"] .mascot-gaze {
+  transform: translate(-3px, -2px);
+}
+.agent-mascot:is([data-action="thinking"], [data-action="error"])
+  .mascot-brows {
+  display: block;
+  stroke-width: 5;
+}
+.agent-mascot:is(
+    [data-action="thinking"],
+    [data-action="waiting"],
+    [data-action="paused"],
+    [data-action="error"]
+  )
+  .mascot-smile {
+  display: none;
+}
+.agent-mascot:is(
+    [data-action="thinking"],
+    [data-action="waiting"],
+    [data-action="paused"]
+  )
+  .mascot-flat-mouth {
+  display: block;
+}
+.agent-mascot[data-action="error"] .mascot-frown {
+  display: block;
+}
+.agent-mascot[data-action="paused"] .mascot-eyes {
+  display: none;
+}
+.agent-mascot[data-action="paused"] .mascot-closed-eyes {
+  display: block;
+}
+.agent-mascot[data-action="success"] :is(.mascot-smile, .mascot-eyes) {
+  display: none;
+}
+.agent-mascot[data-action="success"] :is(.mascot-grin, .mascot-happy-eyes) {
+  display: block;
+}
+.agent-mascot[data-action="delegating"] .mascot-gaze {
+  transform: translateX(3px);
+}
+.agent-mascot
+  :is(
+    .mascot-actor,
+    .mascot-eyes,
+    .mascot-gaze,
+    .mascot-lens,
+    .mascot-scan,
+    .mascot-pencil,
+    .mascot-brush,
+    .mascot-type-left,
+    .mascot-type-right,
+    .mascot-handoff,
+    .mascot-buddy,
+    .mascot-upload,
+    .mascot-transfer-dot,
+    .mascot-papers,
+    .mascot-thought,
+    .mascot-check,
+    .mascot-working-hand
+  ) {
+  animation-play-state: paused;
+}
+.agent-mascot[data-animate="true"] .mascot-eyes {
+  animation: sd-mascot-blink 5.8s infinite;
+}
+.agent-mascot[data-animate="true"][data-action="working"] .mascot-actor {
+  animation: sd-mascot-work 2.8s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"][data-action="working"] .mascot-working-hand {
+  transform-origin: 85px 80px;
+  animation: sd-mascot-tap 1.4s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-lens {
+  transform-origin: 80px 77px;
+  animation: sd-mascot-search 2.4s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-scan {
+  animation: sd-mascot-scan 2s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-type-left {
+  animation: sd-mascot-type 0.65s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-type-right {
+  animation: sd-mascot-type 0.65s 0.32s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-pencil {
+  transform-origin: 80px 100px;
+  animation: sd-mascot-draw 1.8s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-brush {
+  transform-origin: 80px 100px;
+  animation: sd-mascot-draw 2.5s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-handoff {
+  animation: sd-mascot-handoff 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-buddy {
+  transform-origin: 95px 108px;
+  animation: sd-mascot-nod 2.8s 1.4s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-upload {
+  animation: sd-mascot-upload 2s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-transfer-dot {
+  animation: sd-mascot-dot 2s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-papers {
+  transform-origin: 48px 100px;
+  animation: sd-mascot-fold 2.8s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-thought {
+  animation: sd-mascot-thought 3.4s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"] .mascot-check {
+  animation: sd-mascot-check 3s ease-in-out infinite;
+}
+.agent-mascot[data-animate="true"][data-visible="true"] * {
+  animation-play-state: running;
+}
+.agent-mascot[data-animate="true"]:not([data-visible="true"]) * {
+  animation-play-state: paused;
+}
+@keyframes sd-mascot-blink {
+  0%,
+  45%,
+  49%,
+  100% {
+    transform: scaleY(1);
+  }
+  47% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes sd-mascot-work {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-3%);
+  }
+}
+@keyframes sd-mascot-tap {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes sd-mascot-search {
+  0%,
+  100% {
+    transform: translateX(-2px) rotate(-7deg);
+  }
+  50% {
+    transform: translateX(5px) rotate(5deg);
+  }
+}
+@keyframes sd-mascot-scan {
+  0%,
+  100% {
+    transform: translateY(-4px);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(7px);
+    opacity: 1;
+  }
+}
+@keyframes sd-mascot-type {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+@keyframes sd-mascot-draw {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes sd-mascot-handoff {
+  0%,
+  15%,
+  100% {
+    transform: translateX(-5px);
+  }
+  50%,
+  85% {
+    transform: translateX(27px);
+  }
+}
+@keyframes sd-mascot-nod {
+  0%,
+  50%,
+  100% {
+    transform: rotate(0);
+  }
+  70% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes sd-mascot-upload {
+  0%,
+  100% {
+    transform: translateY(3px);
+    opacity: 0.5;
+  }
+  60% {
+    transform: translateY(-7px);
+    opacity: 1;
+  }
+}
+@keyframes sd-mascot-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sd-mascot-fold {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.65);
+  }
+}
+@keyframes sd-mascot-thought {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sd-mascot-check {
+  0%,
+  25%,
+  100% {
+    opacity: 0.3;
+  }
+  45%,
+  80% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-mascot[data-animate="true"] * {
+    animation: none !important;
+  }
+}

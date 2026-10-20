@@ -1,4 +1,6 @@
 import { SidebarRowControls } from "./SidebarRowControls";
+import { AgentMascot } from "@/components/agent/AgentMascot";
+import { sidebarAgentActivity } from "@/lib/agent-activity";
 import {
   memo,
   useCallback,
@@ -685,6 +687,7 @@ function ThreadRowComponent({
   const rowLinkRef = useRef<HTMLAnchorElement>(null);
   const showCloudIcon = thread.executionTarget === "cloud" && (!thread.teleport || ["complete", "cancelled"].includes(thread.teleport.phase));
   const teleportDirection = useTeleportDirection(thread);
+  const mascotActivity = sidebarAgentActivity(trailingIndicatorKind, trailingIndicatorResolution.pluginStatusIsVisible ? pluginThreadRowStatus?.tone : undefined);
   const locationIcon = teleportDirection ? (
     <span
       role="img"
@@ -701,14 +704,17 @@ function ThreadRowComponent({
       />
     </span>
   ) : (
+    <span className="pointer-events-none relative size-5 shrink-0">
+    <AgentMascot identity={thread.id} {...mascotActivity} size={20} />
     <Icon
       name={showCloudIcon ? "Cloud" : "Laptop"}
       aria-label={thread.executionTarget === "cloud" ? "Cloud thread" : "Local thread"}
       className={cn(
-        "pointer-events-none size-3.5 shrink-0",
+        "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-sm bg-sidebar",
         showCloudIcon ? "text-primary [&_path]:stroke-[1.9]" : "text-muted-foreground opacity-50",
       )}
     />
+    </span>
   );
   const harnessIcon = <ThreadHarnessIcon providerId={thread.providerId} />;
   const leadingIcon =

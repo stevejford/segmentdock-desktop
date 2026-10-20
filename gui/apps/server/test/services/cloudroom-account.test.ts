@@ -97,7 +97,7 @@ it("pairs through a loopback callback, keeps secrets out of status, persists/rec
     expect(confirmation).toContain("| SegmentDock");
     expect(confirmation).toContain("Return to SegmentDock");
     expect(confirmation).not.toContain("cloudroom.dev");
-    expect(confirmation).not.toContain("on your Mac");
+    expect(confirmation).not.toContain("on your computer");
     expect(confirmation).toContain('href="cloudroom://open"');
     expect(confirmation).toContain("--accent:#f6821f");
     expect(confirmation).not.toContain("#fd360e");

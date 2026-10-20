@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { Button } from "@cloudroom/shared-ui/button";
+import { AgentMascot } from "./AgentMascot";
+import { TimelineWorkingIndicator } from "@/components/thread/timeline/TimelineWorkingIndicator";
+import { CloudQuotaRecoveryNotice } from "@/components/CloudQuotaRecoveryNotice";
+import type { AgentAction } from "@/lib/agent-activity";
+
+export default { title: "SegmentDock/Agent activity" };
+
+const ACTIVITIES: { action: AgentAction; label: string }[] = [
+  { action: "thinking", label: "Thinking…" },
+  { action: "reading", label: "Reading project files" },
+  { action: "searching", label: "Searching the web" },
+  { action: "coding", label: "Running a command" },
+  { action: "editing", label: "Editing a file" },
+  { action: "painting", label: "Generating an image" },
+  { action: "delegating", label: "Running a subagent" },
+  { action: "planning", label: "Updating the plan" },
+  { action: "transferring", label: "Teleporting to Cloud" },
+  { action: "compacting", label: "Compacting context…" },
+  { action: "waiting", label: "Waiting for your answer" },
+  { action: "working", label: "Working…" },
+  { action: "paused", label: "Stopped" },
+  { action: "error", label: "Command failed" },
+  { action: "success", label: "Work complete" },
+];
+
+export function Actions() {
+  const [selected, setSelected] = useState(ACTIVITIES[0]!);
+  const active = !["paused", "error", "success"].includes(selected.action);
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-8 p-5 sm:p-10">
+      <header className="space-y-2">
+        <h1 className="text-2xl font-semibold">Agent activity</h1>
+        <p className="max-w-prose text-base text-muted-foreground">
+          The same characters from pricing, with actions that follow the work.
+          This is an interactive component preview.
+        </p>
+      </header>
+      <section
+        className="flex min-h-40 flex-wrap items-center gap-8 rounded-xl bg-card p-6"
+        aria-label="Selected activity"
+      >
+        <div className="flex gap-3">
+          {(["cyan", "coral", "orange", "violet"] as const).map((color) => (
+            <AgentMascot
+              key={color}
+              color={color}
+              action={selected.action}
+              animate={active}
+                size="clamp(40px, 11vw, 68px)"
+            />
+          ))}
+        </div>
+        <p role="status" className="text-lg font-medium">
+          {selected.label}
+        </p>
+      </section>
+      <div className="flex flex-wrap gap-2" aria-label="Choose an activity">
+        {ACTIVITIES.map((activity) => (
+          <Button
+            key={activity.action}
+            type="button"
+            variant={
+              selected.action === activity.action ? "default" : "outline"
+            }
+            aria-pressed={selected.action === activity.action}
+            onClick={() => setSelected(activity)}
+            className="min-h-11 text-base"
+          >
+            {activity.label}
+          </Button>
+        ))}
+      </div>
+      <section className="space-y-4" aria-label="In the conversation">
+        <h2 className="text-lg font-semibold">In the conversation</h2>
+        <p className="text-base text-muted-foreground">
+          Your provider’s activity text stays visible beside the character.
+        </p>
+        {active ? (
+          <TimelineWorkingIndicator
+            action={selected.action}
+            label={selected.label}
+            identity="preview-thread"
+          />
+        ) : (
+          <p className="flex items-center gap-2 text-sm">
+            <AgentMascot
+              identity="preview-thread"
+              action={selected.action}
+              size={28}
+            />
+            {selected.label}
+          </p>
+        )}
+        <CloudQuotaRecoveryNotice
+          threadId="preview-thread"
+          recovery={{
+            state: "pending",
+            issue: "Switching to another connected Codex account.",
+          }}
+        />
+      </section>
+      <section className="space-y-4" aria-label="All activity poses">
+        <h2 className="text-lg font-semibold">All activity poses</h2>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+          {ACTIVITIES.map((activity) => (
+            <div
+              key={activity.action}
+              className="flex min-w-0 items-center gap-3"
+            >
+              <AgentMascot
+                action={activity.action}
+                animate={
+                  !["paused", "error", "success"].includes(activity.action)
+                }
+                size={42}
+              />
+              <span className="text-base">{activity.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}

@@ -1,4 +1,6 @@
 import { cn } from "@cloudroom/shared-ui/lib/utils";
+import { AgentMascot } from "@/components/agent/AgentMascot";
+import type { AgentAction } from "@/lib/agent-activity";
 import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
@@ -10,6 +12,9 @@ interface TimelineWorkingIndicatorProps {
   isThinking?: boolean;
   details?: string;
   reasoningId?: string;
+  identity?: string;
+  action?: AgentAction;
+  animate?: boolean;
 }
 
 export function TimelineWorkingIndicator({
@@ -17,9 +22,13 @@ export function TimelineWorkingIndicator({
   isThinking = false,
   details,
   reasoningId,
+  identity,
+  action,
+  animate = true,
 }: TimelineWorkingIndicatorProps) {
   const resolvedLabel = label ?? (isThinking ? "Thinking…" : "Working...");
   const hasDetails = (details?.trim().length ?? 0) > 0;
+  const mascot = <AgentMascot identity={identity} action={action ?? (isThinking ? "thinking" : "working")} animate={animate} size={28} />;
 
   if (isThinking || hasDetails) {
     return (
@@ -27,6 +36,7 @@ export function TimelineWorkingIndicator({
         <ExpandableTimelineRow
           reasoningExpansionKey={reasoningId}
           expandable={hasDetails}
+          leadingContent={mascot}
           headerClassName={INDICATOR_HEADER_CLASS_NAME}
           title={{
             segments: [
@@ -45,8 +55,8 @@ export function TimelineWorkingIndicator({
 
   return (
     <TimelineStatusIndicator
-      label={<span className="animate-shine">{resolvedLabel}</span>}
-      className={cn("mt-4 flex", INDICATOR_HEADER_CLASS_NAME)}
+      label={<>{mascot}<span className="min-w-0 break-words">{resolvedLabel}</span></>}
+      className={cn("mt-4 flex gap-2", INDICATOR_HEADER_CLASS_NAME)}
     />
   );
 }

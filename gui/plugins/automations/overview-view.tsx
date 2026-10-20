@@ -1120,7 +1120,7 @@ export function AutomationOverviewView({
       return (
         <section
           className="min-w-0"
-          aria-label={isCloud ? "Cloud" : "This Mac"}
+          aria-label={isCloud ? "Cloud" : "This computer"}
         >
           <div className="flex items-center gap-2 pb-2 text-xs">
             <Icon
@@ -1132,20 +1132,20 @@ export function AutomationOverviewView({
               aria-hidden
             />
             <span className="text-sm font-medium text-foreground">
-              {isCloud ? "Cloud" : "This Mac"}
+              {isCloud ? "Cloud" : "This computer"}
             </span>
             <span className="text-muted-foreground">{items.length}</span>
             <span className="ml-auto truncate text-muted-foreground/70">
               {isCloud
-                ? "runs while your Mac is off"
-                : "runs while your Mac is awake"}
+                ? "runs while your computer is off"
+                : "runs while your computer is awake"}
             </span>
           </div>
           {items.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border px-3.5 py-3 text-xs text-muted-foreground">
               {isCloud
                 ? "No cloud loops running."
-                : "No loops running on this Mac."}
+                : "No loops running on this computer."}
             </div>
           ) : (
             <div className="space-y-2">{items.map((item) => item.node)}</div>

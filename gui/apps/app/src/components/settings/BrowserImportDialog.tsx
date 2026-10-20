@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@cloudroom/shared-ui/dialog";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
+import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { BrowserSourceIcon } from "./BrowserSourceIcon";
 import {
   canCloseDialog,
@@ -50,6 +51,7 @@ export function BrowserImportDialog({
   onClose,
   onImported,
 }: BrowserImportDialogProps) {
+  const isMacos = getBbDesktopInfo()?.platform === "macos";
   const [source, setSource] = useState(initialSource);
   const [step, setStep] = useState<BrowserImportDialogStep>(() =>
     initialDialogStep(initialSource),
@@ -189,7 +191,7 @@ export function BrowserImportDialog({
           <DialogHeader>
             {title(`Importing from ${source.name}…`)}
             <DialogDescription>
-              Reading and decrypting cookies. macOS may ask for Keychain access.
+              Reading and decrypting cookies.{isMacos ? " macOS may ask for Keychain access." : ""}
             </DialogDescription>
           </DialogHeader>
         ) : step.step === "blocked" ? (
@@ -266,8 +268,7 @@ export function BrowserImportDialog({
               })}
             </div>
             <p className="text-xs text-subtle-foreground">
-              {source.name} must stay closed during the import. macOS may ask
-              for Keychain access to its encryption key; choose Allow.
+              {source.name} must stay closed during the import.{isMacos ? " macOS may ask for Keychain access to its encryption key." : ""}
             </p>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>

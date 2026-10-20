@@ -87,7 +87,7 @@ function AccountTile({
   const [editing, setEditing] = useState(false);
   const local = account.id === LOCAL;
   const fallback =
-    account.email ?? (local ? "This Mac" : `Account ${index + 1}`);
+    account.email ?? (local ? "This computer" : `Account ${index + 1}`);
   const name = account.name ?? fallback;
   const detail = [
     account.automatic
@@ -97,7 +97,7 @@ function AccountTile({
       : account.inUse
         ? "Default account"
         : "Not selected",
-    local && account.email ? "This Mac" : null,
+    local && account.email ? "This computer" : null,
     account.name ? account.email : null,
     account.plan,
   ]

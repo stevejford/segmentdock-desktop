@@ -93,7 +93,7 @@ async function computers(request: Request, env: Env, self: Server): Promise<Resp
     computers: await Promise.all(
       servers.map(async (server) => ({
         handle: server.handle,
-        name: (server.id === self.id ? name : null) ?? server.name ?? "Mac",
+        name: (server.id === self.id ? name : null) ?? server.name ?? "Computer",
         live: server.id === self.id || (await isOnline(env, server.handle)),
         url: `https://${server.handle}.${env.BASE_DOMAIN}`,
       })),
@@ -106,9 +106,9 @@ async function openComputer(request: Request, env: Env, self: Server): Promise<R
   const handle = (await readJson(request)).handle;
   const target = typeof handle === "string" && HANDLE.test(handle) ? await serverByHandle(env.DB, handle, true) : null;
   if (!target || target.userId !== self.userId || target.id === self.id) {
-    return json({ error: "That Mac is not on your account." }, 404);
+    return json({ error: "That computer is not on your account." }, 404);
   }
-  if (!(await isOnline(env, target.handle))) return json({ error: "That Mac is offline.", offline: true }, 409);
+  if (!(await isOnline(env, target.handle))) return json({ error: "That computer is offline.", offline: true }, 409);
   const origin = `https://${target.handle}.${env.BASE_DOMAIN}`;
   const expiresAt = Date.now() + DESKTOP_SESSION_TTL_MS;
   const value = await createSession(env.DB, target.id, null, DESKTOP_SESSION_TTL_MS);
@@ -200,13 +200,13 @@ async function register(request: Request, env: Env): Promise<Response> {
     redirect: "manual",
   }).catch(() => null);
   if (verified?.status === 401 || verified?.status === 403) {
-    return json({ error: "Cloudroom rejected this Mac's sign-in." }, 401);
+    return json({ error: "Cloudroom rejected this computer's sign-in." }, 401);
   }
   const userId = verified?.ok
     ? ((await verified.json().catch(() => null)) as { userId?: unknown } | null)?.userId
     : undefined;
   if (typeof userId !== "string" || !userId) {
-    return json({ error: "Cloudroom could not verify this Mac. Try again soon." }, 503);
+    return json({ error: "Cloudroom could not verify this computer. Try again soon." }, 503);
   }
   const { handle, credential } = await registerServer(env.DB, userId, installId);
   return json({ handle, credential, serverUrl: `https://${handle}.${env.BASE_DOMAIN}` });
@@ -240,7 +240,7 @@ async function apex(request: Request, url: URL, env: Env): Promise<Response> {
   }
   if (request.method === "POST" && url.pathname.startsWith("/api/")) {
     const server = await serverByCredential(env.DB, bearer(request));
-    if (!server) return json({ error: "Unknown Mac." }, 401);
+    if (!server) return json({ error: "Unknown computer." }, 401);
     if (url.pathname === "/api/computers") return computers(request, env, server);
     if (url.pathname === "/api/computers/open") return openComputer(request, env, server);
     if (url.pathname === "/api/phone-code") {

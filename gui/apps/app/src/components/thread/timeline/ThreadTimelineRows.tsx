@@ -13,6 +13,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { useLocation } from "react-router-dom";
 import { TimelineImageGallery } from "./TimelineImageGallery";
+import { AgentMascot } from "@/components/agent/AgentMascot";
+import { timelineAgentActivity } from "@/lib/agent-activity";
 import type {
   PromptInput,
   ThreadOriginKind,
@@ -1516,6 +1518,7 @@ function TimelineRowView({
     row.kind === "work" ? row : null,
   );
   const staticLeadingIconUrl = useLeadingIconUrlForRow(row);
+  const mascotActivity = row.kind !== "conversation" && row.status === "completed" ? null : timelineAgentActivity(row);
 
   if (row.kind === "conversation") {
     return (
@@ -1540,11 +1543,11 @@ function TimelineRowView({
             })}
           >
             <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-              <Icon
+              {mascotActivity ? <AgentMascot identity={row.threadId} {...mascotActivity} action={mascotActivity.action === "error" || mascotActivity.action === "paused" ? mascotActivity.action : entry.intentType === "search" ? "searching" : "reading"} size={20} /> : <Icon
                 name={activityIntentTitleGlyph(entry)}
                 className="size-3.5 shrink-0 text-muted-foreground"
                 aria-hidden
-              />
+              />}
               <TimelineTitleView
                 title={entry.title}
                 onTitleAction={onTitleAction}
@@ -1585,11 +1588,12 @@ function TimelineRowView({
         })}
       >
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-          <TimelineLeadingIcon
+          {mascotActivity && <AgentMascot identity={row.threadId} {...mascotActivity} size={20} />}
+          {(!mascotActivity || (row.kind === "work" && workRowPresentation(row))) && <TimelineLeadingIcon
             icon={staticLeadingIcon}
             iconUrl={staticLeadingIconUrl}
             style={staticLeadingIconStyle}
-          />
+          />}
           <TimelineTitleView
             title={titleState.title}
             onTitleAction={onTitleAction}
@@ -1655,6 +1659,7 @@ function TimelineExpandableRowView({
   const leadingIcon = leadingIconForRow(row);
   const leadingIconUrl = useLeadingIconUrlForRow(row);
   const leadingIconStyle = leadingIconStyleForRow(row);
+  const mascotActivity = row.status === "completed" ? null : timelineAgentActivity(row);
 
   return (
     <ExpandableTimelineRow
@@ -1666,6 +1671,7 @@ function TimelineExpandableRowView({
           : undefined
       }
       title={title}
+      leadingContent={mascotActivity ? <><AgentMascot identity={row.threadId} {...mascotActivity} size={20} />{row.kind === "work" && workRowPresentation(row) && <TimelineLeadingIcon icon={leadingIcon} iconUrl={leadingIconUrl} style={leadingIconStyle}/>}</> : undefined}
       summaryClassName={pastRowDimClassName({
         activeLatestBundleId,
         row,

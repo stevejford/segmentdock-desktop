@@ -11,6 +11,7 @@ it.each(["pending", "cancelled", "continued"] as const)(
       <>
         <div role="alert">Existing account error</div>
         <CloudQuotaRecoveryNotice
+          threadId="recovery-thread"
           recovery={{
             state,
             issue: "Existing sandbox and conversation are preserved",

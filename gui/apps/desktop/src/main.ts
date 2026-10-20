@@ -383,7 +383,7 @@ let relayCredentialCache: ConnectCredentialCache | null = null;
 let relayCredential: ConnectCredential | null = null;
 // Set while this Mac stands in for the chosen Mac because it was offline at launch.
 let computerFallback: { handle: string; name: string; back: boolean } | null = null;
-let thisComputerName = "This Mac";
+let thisComputerName = "This computer";
 let builtinServerUrl: string = DEFAULT_BB_SERVER_URL;
 let desktopBridgePath: string | null = null;
 let desktopUserDataPath: string | null = null;
@@ -1397,7 +1397,7 @@ async function openRelayComputer(handle: string, isCurrent: () => boolean): Prom
     if (credential === null || !isCurrent()) return false;
     const opened = await openComputer(credential, handle, session.defaultSession.cookies);
     if (opened.ok) return isCurrent() && (await loadRemoteServerTarget(opened.value, isCurrent));
-    desktopLogger.info(`[desktop] could not open Mac ${handle} (${opened.reason})`);
+    desktopLogger.info(`[desktop] could not open computer ${handle} (${opened.reason})`);
     if (opened.reason !== "unauthorized") return false;
     await clearRelayCredential();
   }
@@ -2577,7 +2577,7 @@ async function runDesktopApp(): Promise<void> {
         return reportDesktopUpdate(currentRuntime.serverUrl, displayVersion(version), installAt);
       },
       install: async () => {
-        desktopLogger.info("Installing the downloaded update: this Mac was idle, or a window asked to restart.");
+        desktopLogger.info("Installing the downloaded update: this computer was idle, or a window asked to restart.");
         await installDownloadedUpdate();
       },
     });

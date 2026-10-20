@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@cloudroom/shared-ui/button";
 import { Icon } from "@cloudroom/shared-ui/icon";
+import { AgentMascot } from "@/components/agent/AgentMascot";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
 import {
   buildProviderCliIssue,
@@ -71,19 +72,12 @@ export function MissingProviderCliRow({
   return (
     <div className={cn("flex flex-col gap-3 py-1", className)}>
       <p className="flex items-center gap-2.5 text-base font-semibold text-foreground">
-        <Icon
-          name={status?.installed ? "CircleCheck" : "AlertCircle"}
-          className={cn(
-            "size-[18px] shrink-0",
-            status?.installed ? "text-muted-foreground" : "text-attention",
-          )}
-          aria-hidden
-        />
+        <AgentMascot identity={threadId} action={status?.installed ? "success" : installing ? "coding" : "error"} animate={installing} size={24} />
         {status?.installed
           ? `${name} CLI is installed`
           : installing
-            ? `Installing ${name} CLI on this Mac…`
-            : `${name} CLI isn't installed on this Mac`}
+            ? `Installing ${name} CLI…`
+            : `${name} CLI isn't installed`}
       </p>
       <div className="flex flex-wrap items-center gap-2 pl-7">
         {hostId &&
