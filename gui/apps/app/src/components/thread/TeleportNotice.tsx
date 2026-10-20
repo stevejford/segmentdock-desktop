@@ -72,8 +72,8 @@ export function TeleportLocalNotice({
                 />
               )}
               {index < current ? (
-                <span className="grid size-3.5 place-items-center rounded-full bg-foreground text-background">
-                  <Icon name="Check" aria-hidden className="size-2.5" />
+                <span className="grid size-4 shrink-0 place-items-center text-success">
+                  <Icon name="Check" aria-hidden className="size-4" />
                 </span>
               ) : index === current ? (
                 <AgentMascot
@@ -211,7 +211,7 @@ export function TeleportNotice({
             <RouteAnchor
               className={cn(
                 PROMPT_BANNER_ACTION_BUTTON_CLASS,
-                "min-h-11 px-3 text-[1rem]",
+                "min-h-11 px-3 text-[1rem] focus-visible:ring-foreground",
               )}
               href={getThreadRoutePath({
                 projectId: thread.projectId,
@@ -223,7 +223,7 @@ export function TeleportNotice({
           )}
           {owner && failed && (
             <PromptBannerActionButton
-              className="min-h-11 px-3 text-[1rem]"
+              className="min-h-11 px-3 text-[1rem] focus-visible:ring-foreground"
               disabled={action.isPending}
               onClick={() => action.mutate("start")}
             >
@@ -232,7 +232,7 @@ export function TeleportNotice({
           )}
           {owner && !complete && progress.cloudStarted && (
             <PromptBannerActionButton
-              className="min-h-11 px-3 text-[1rem]"
+              className="min-h-11 px-3 text-[1rem] focus-visible:ring-foreground"
               disabled={stop.isPending}
               onClick={() => stop.mutate(thread.id)}
             >
@@ -241,7 +241,7 @@ export function TeleportNotice({
           )}
           {owner && !complete && !progress.cloudStarted && (
             <PromptBannerActionButton
-              className="min-h-11 px-3 text-[1rem]"
+              className="min-h-11 px-3 text-[1rem] focus-visible:ring-foreground"
               disabled={action.isPending || progress.phase === "cancelling"}
               onClick={() => action.mutate("cancel")}
             >

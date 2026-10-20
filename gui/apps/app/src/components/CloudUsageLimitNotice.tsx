@@ -19,6 +19,7 @@ export function CloudUsageLimitNotice({ threadId }: { threadId: string }) {
       </p>
       <Button
         type="button"
+        variant="neutral"
         className="min-h-11 text-[1rem]"
         onClick={() =>
           openUrlInExternalBrowser("https://segmentdock.com/billing")
@@ -45,6 +46,7 @@ export function CloudDiskFullNotice({ threadId }: { threadId: string }) {
       </p>
       <Button
         type="button"
+        variant="neutral"
         className="min-h-11 text-[1rem]"
         onClick={() =>
           openUrlInExternalBrowser("https://segmentdock.com/billing")

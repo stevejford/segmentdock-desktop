@@ -99,6 +99,8 @@ export function MissingProviderCliRow({
             <Button
               type="button"
               size="sm"
+              variant="neutral"
+              className="min-h-11 text-[1rem]"
               disabled={installing}
               onClick={() => {
                 retryAfterInstall.current = true;
@@ -118,6 +120,7 @@ export function MissingProviderCliRow({
             type="button"
             size="sm"
             variant="outline"
+            className="min-h-11 text-[1rem] focus-visible:ring-foreground"
             disabled={retry.isPending || installing}
             onClick={() => retryNow()}
           >

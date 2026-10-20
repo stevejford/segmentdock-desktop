@@ -72,11 +72,11 @@ export function Actions() {
             key={activity.action}
             type="button"
             variant={
-              selected.action === activity.action ? "default" : "outline"
+              selected.action === activity.action ? "neutral" : "outline"
             }
             aria-pressed={selected.action === activity.action}
             onClick={() => setSelected(activity)}
-            className="min-h-11 text-base"
+            className="min-h-11 text-base focus-visible:ring-foreground"
           >
             {activity.label}
           </Button>

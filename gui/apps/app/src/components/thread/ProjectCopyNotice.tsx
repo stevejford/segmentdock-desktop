@@ -97,6 +97,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
             {!thread.teleport && (
               <Button
                 size="sm"
+                variant="neutral"
                 className="min-h-11 text-[1rem]"
                 disabled={retry.isPending}
                 onClick={() => retry.mutate()}
@@ -106,7 +107,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
             )}
             <Button
               size="sm"
-              className="min-h-11 text-[1rem]"
+              className="min-h-11 text-[1rem] focus-visible:ring-foreground"
               variant="outline"
               onClick={() => void fixPrompt.copy()}
             >
