@@ -16,14 +16,14 @@ export default function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Codex memory",
       description:
-        "Allow Codex to recall existing memories and generate new memories from Cloudroom threads.",
+        "Allow Codex to recall existing memories and generate new memories from SegmentDock threads.",
       default: true,
     },
     subagentsDisabled: {
       type: "boolean",
       label: "Disable provider subagents",
       description:
-        "Prevent Codex from starting native subagents so agents use Cloudroom for delegation.",
+        "Prevent Codex from starting native subagents so agents use SegmentDock for delegation.",
       default: false,
     },
   });
