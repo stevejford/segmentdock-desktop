@@ -34,6 +34,7 @@ import type {
   LoggedPendingInteractionWorkSessionDeps,
 } from "../../types.js";
 import { ApiError } from "../../errors.js";
+import { teleportBlocked } from "../cloudroom/store.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import {
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -185,6 +186,7 @@ function admitQueuedMessage(
   db: DbQueryConnection,
   thread: Thread,
 ): { providerThreadId: string | null } {
+  if (teleportBlocked(db, thread.id)) throw new ApiError(409, "teleport_in_progress", "Local queue changes are blocked during Teleport.");
   ensureThreadQueueIsWritable(thread);
   const providerThreadId = getLastProviderThreadId({ db }, thread.id);
   if (thread.environmentId === null) {

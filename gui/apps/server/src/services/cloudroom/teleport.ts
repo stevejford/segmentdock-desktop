@@ -5,10 +5,12 @@ import {
   cloudroomThreads,
   cloudroomCommands,
   events,
+  getActivePendingInteractionForThread,
   getAppSettings,
   getEnvironment,
   getProject,
   getThread,
+  listActiveBackgroundTaskCountsByThreadIds,
   listNonDeletedChildThreads,
   listQueuedThreadMessages,
   queuedThreadMessages,
@@ -55,6 +57,7 @@ interface State {
     harness: Harness;
     environmentId: string;
   }[];
+  referenceThreadIds?: string[];
   attachments: string[];
   queuedIds: string[];
   queued: TeleportManifest["queued"];
@@ -167,6 +170,101 @@ class Teleport {
         `${retry ? "Retry did not start." : "Teleport did not start; this thread stays local."} ${result.error}`,
       );
   }
+  private assertReferenceSettled(threadId: string): void {
+    const source = getThread(this.deps.db, threadId);
+    const queued = this.deps.db
+      .select({ id: queuedThreadMessages.id })
+      .from(queuedThreadMessages)
+      .where(eq(queuedThreadMessages.threadId, threadId))
+      .get();
+    const background = listActiveBackgroundTaskCountsByThreadIds(this.deps.db, {
+      threadIds: [threadId],
+    })[0];
+    const goal = this.deps.db
+      .select({ type: events.type, data: events.data })
+      .from(events)
+      .where(and(
+        eq(events.threadId, threadId),
+        inArray(events.type, ["thread/goal/updated", "thread/goal/cleared"]),
+      ))
+      .orderBy(desc(events.sequence))
+      .limit(1)
+      .get();
+    if (
+      !source ||
+      !["idle", "error"].includes(source.status) ||
+      queued ||
+      getActivePendingInteractionForThread(this.deps.db, threadId) ||
+      (background && (
+        background.activeWorkflowCount > 0 ||
+        background.activeBackgroundAgentCount > 0 ||
+        background.activeBackgroundCommandCount > 0
+      )) ||
+      (goal?.type === "thread/goal/updated" &&
+        JSON.parse(goal.data).status === "active")
+    )
+      throw new ApiError(
+        409,
+        "teleport_child_busy",
+        `Finish or stop ${source?.title ?? threadId} and resolve its queued work before Teleport. This child stays Local and its history will be copied as reference.`,
+      );
+  }
+  private sources(
+    thread: NonNullable<ReturnType<typeof getThread>>,
+    environment: { hostId: string; path: string | null },
+  ) {
+    const all = [thread];
+    const seen = new Set([thread.id]);
+    for (let i = 0; i < all.length; i++)
+      for (const child of listNonDeletedChildThreads(this.deps.db, {
+        parentThreadId: all[i]!.id,
+      })) {
+        if (child.executionTarget === "cloud") {
+          if (child.archivedAt === null) throw openCloudChild(child);
+        } else if (!seen.has(child.id)) {
+          seen.add(child.id);
+          all.push(child);
+        }
+      }
+    const sessions: State["sessions"] = [];
+    const referenceThreadIds: string[] = [];
+    for (const source of all) {
+      const env = source.environmentId
+        ? getEnvironment(this.deps.db, source.environmentId)
+        : null;
+      const harness = harnessOf(source.providerId);
+      if (
+        source.id !== thread.id &&
+        (!env || env.hostId !== environment.hostId ||
+          env.path !== environment.path || !harness)
+      ) {
+        this.assertReferenceSettled(source.id);
+        referenceThreadIds.push(source.id);
+        continue;
+      }
+      const nativeId = getLastProviderThreadId(this.deps, source.id);
+      if (!nativeId && pendingImportFork(this.deps.db, source.id))
+        throw new ApiError(
+          409,
+          "teleport_unavailable",
+          `Send ${source.title ?? "this imported chat"} a message first, then Teleport.`,
+        );
+      if (!env || env.hostId !== environment.hostId ||
+        env.path !== environment.path || !nativeId || !harness)
+        throw new ApiError(
+          409,
+          "teleport_unavailable",
+          `Cannot capture the saved local conversation for ${source.title ?? source.id}.`,
+        );
+      sessions.push({
+        threadId: source.id,
+        nativeId,
+        harness,
+        environmentId: env.id,
+      });
+    }
+    return { all, sessions, referenceThreadIds };
+  }
   async begin(
     threadId: string,
     choice?: { model: string; reasoning: string },
@@ -259,44 +357,7 @@ class Teleport {
         "teleport_unavailable",
         "Teleport supports Codex, Pi, Claude Code, and opencode.",
       );
-    const all = [thread];
-    for (let i = 0; i < all.length; i++)
-      for (const child of listNonDeletedChildThreads(this.deps.db, {
-        parentThreadId: all[i]!.id,
-      })) {
-        if (child.executionTarget !== "cloud") all.push(child);
-        else if (child.archivedAt === null) throw openCloudChild(child);
-      }
-    const sessions = all.map((source) => {
-      const env = source.environmentId
-        ? getEnvironment(this.deps.db, source.environmentId)
-        : null;
-      const nativeId = getLastProviderThreadId(this.deps, source.id);
-      if (!nativeId && pendingImportFork(this.deps.db, source.id))
-        throw new ApiError(
-          409,
-          "teleport_unavailable",
-          `Send ${source.title ?? "this imported chat"} a message first, then Teleport.`,
-        );
-      if (
-        !env ||
-        env.hostId !== environment.hostId ||
-        env.path !== environment.path ||
-        !nativeId ||
-        !harnessOf(source.providerId)
-      )
-        throw new ApiError(
-          409,
-          "teleport_unavailable",
-          `Cannot capture the saved local conversation for ${source.title ?? source.id}.`,
-        );
-      return {
-        threadId: source.id,
-        nativeId,
-        harness: harnessOf(source.providerId)!,
-        environmentId: env.id,
-      };
-    });
+    let sources = this.sources(thread, environment);
     const last = getLastExecutionOptions(this.deps, threadId);
     if (!last?.model)
       throw new ApiError(
@@ -309,7 +370,7 @@ class Teleport {
       reasoning: choice?.reasoning ?? last.reasoningLevel ?? "none",
       serviceTier: last.serviceTier ?? "default",
     };
-    const queuedRows = all.flatMap((source) =>
+    let queuedRows = sources.all.flatMap((source) =>
       listQueuedThreadMessages(this.deps.db, source.id),
     );
     if (queuedRows.some((row) => row.model !== last.model))
@@ -351,14 +412,20 @@ class Teleport {
         `Teleport did not start; this thread stays local. ${checked.error}`,
       );
     if (checked.id !== id || checked.phase !== "checking") return checked;
-    const lateChild = all
-      .flatMap((source) =>
-        listNonDeletedChildThreads(this.deps.db, { parentThreadId: source.id }),
-      )
-      .find((child) => child.executionTarget === "cloud" && !child.archivedAt);
-    if (lateChild) {
+    try {
+      sources = this.sources(thread, environment);
+      queuedRows = sources.all.flatMap((source) =>
+        listQueuedThreadMessages(this.deps.db, source.id),
+      );
+      if (queuedRows.some((row) => row.model !== last.model))
+        throw new ApiError(
+          409,
+          "teleport_queue_model",
+          "A queued message selects a different model. Align the queued models first; Cloud keeps one model per thread.",
+        );
+    } catch (error) {
       this.dropChecking(threadId, id);
-      throw openCloudChild(lateChild);
+      throw error;
     }
     const queued = queuedRows.map((row) => {
       const content = JSON.parse(row.content) as {
@@ -379,7 +446,7 @@ class Teleport {
       };
     });
     const attachments = new Set<string>();
-    for (const source of all) {
+    for (const source of sources.all) {
       const rows = this.deps.db
         .select({ data: events.data })
         .from(events)
@@ -421,7 +488,8 @@ class Teleport {
       hostId: environment.hostId,
       environmentId: environment.id,
       workspacePath: environment.path,
-      sessions,
+      sessions: sources.sessions,
+      referenceThreadIds: sources.referenceThreadIds,
       attachments: [...attachments],
       queuedIds: queuedRows.map((row) => row.id),
       queued,
@@ -448,7 +516,7 @@ class Teleport {
           createdAt: Date.now(),
         })
         .run();
-      for (const source of sessions)
+      for (const source of state.sessions)
         saveTeleportProgress(tx, source.threadId, {
           id: state.id,
           owner: threadId,
@@ -616,6 +684,8 @@ class Teleport {
   }
   private async run(id: string) {
     let state = this.load(id);
+    for (const threadId of state.referenceThreadIds ?? [])
+      this.assertReferenceSettled(threadId);
     if (!state.stopped) {
       await Promise.all(
         state.sessions.map((source) => {
@@ -788,22 +858,44 @@ class Teleport {
         instructionSnapshots,
         instructions:
           "This is reference history. Do not replay past tool actions. Queued follow-ups are delivered separately.",
-        threads: state.sessions.map((source) => ({
-          threadId: source.threadId,
-          title: getThread(this.deps.db, source.threadId)?.title,
-          harness: source.harness,
-          events: this.deps.db
-            .select({
-              sequence: events.sequence,
-              type: events.type,
-              data: events.data,
-            })
-            .from(events)
-            .where(eq(events.threadId, source.threadId))
-            .orderBy(asc(events.sequence))
-            .all()
-            .map((row) => ({ ...row, data: JSON.parse(row.data) })),
-        })),
+        threads: [
+          ...state.sessions.map((source) => source.threadId),
+          ...(state.referenceThreadIds ?? []),
+        ].map((threadId) => {
+          const source = getThread(this.deps.db, threadId)!;
+          const environment = source.environmentId
+            ? getEnvironment(this.deps.db, source.environmentId)
+            : null;
+          return {
+            threadId,
+            title: source.title,
+            harness: harnessOf(source.providerId) ?? null,
+            providerId: source.providerId,
+            parentThreadId: source.parentThreadId,
+            executionTarget: source.executionTarget,
+            status: source.status,
+            archivedAt: source.archivedAt,
+            referenceOnly: state.referenceThreadIds?.includes(threadId) ?? false,
+            environment: environment ? {
+              id: environment.id,
+              hostId: environment.hostId,
+              path: environment.path,
+              isWorktree: environment.isWorktree,
+              branchName: environment.branchName,
+            } : null,
+            events: this.deps.db
+              .select({
+                sequence: events.sequence,
+                type: events.type,
+                data: events.data,
+              })
+              .from(events)
+              .where(eq(events.threadId, threadId))
+              .orderBy(asc(events.sequence))
+              .all()
+              .map((row) => ({ ...row, data: JSON.parse(row.data) })),
+          };
+        }),
         queued: state.queuedDisplay,
         goals,
       });
@@ -880,7 +972,7 @@ class Teleport {
               .slice(0, 80) || "project",
           files: capture.files,
           queued: state.queued,
-          handoff: `Continue unfinished work in this same conversation; if the task is already complete, confirm that instead of redoing it. Before working, read the preserved user and project instructions in gui-history.json and the instruction files in the index. If this project is new on the VM, SegmentDock is copying it into this folder now (a GitHub clone or an upload from the laptop, plus uncommitted edits and .env files); wait for missing files instead of recreating them. Otherwise, use Git to match the local branch and commit in git-state.txt, which also lists uncommitted tracked edits that stayed on the laptop. Untracked files mentioned in the conversation were also copied. Other GUI history and child traces are reference context; read them as needed. Queued follow-ups will run separately after this continuation; do not execute them from the history file. Existing goals remain instructions, not automatic loops.\nActive goals: ${goals.join("\n") || "none"}.\nOld local workspace: ${state.workspacePath}.\nChildren: ${[...state.sessions.slice(1).map((s) => s.threadId), ...nativeChildren.keys()].join(", ") || "none"}.\nKnown unavailable local paths: ${(capture.omitted ?? []).join(", ") || "none"}.`,
+          handoff: `Continue unfinished work in this same conversation; if the task is already complete, confirm that instead of redoing it. Before working, read the preserved user and project instructions in gui-history.json and the instruction files in the index. If this project is new on the VM, SegmentDock is copying it into this folder now (a GitHub clone or an upload from the laptop, plus uncommitted edits and .env files); wait for missing files instead of recreating them. Otherwise, use Git to match the local branch and commit in git-state.txt, which also lists uncommitted tracked edits that stayed on the laptop. Untracked files mentioned in the conversation were also copied. Other GUI history and child traces are reference context; read them as needed. Children marked referenceOnly stay Local and are not resumed in Cloud. Only the parent workspace is copied; unmerged work in separate Local workspaces stays there. Queued follow-ups will run separately after this continuation; do not execute them from the history file. Existing goals remain instructions, not automatic loops.\nActive goals: ${goals.join("\n") || "none"}.\nOld local workspace: ${state.workspacePath}.\nChildren: ${[...state.sessions.slice(1).map((s) => s.threadId), ...(state.referenceThreadIds ?? []), ...nativeChildren.keys()].join(", ") || "none"}.\nKnown unavailable local paths: ${(capture.omitted ?? []).join(", ") || "none"}.`,
         },
       };
       this.save(state);

@@ -367,6 +367,7 @@ async function runDispatchAttempt(
     waitingOn: QueuedMessageWaitingOn,
     sendAt: number | null,
   ): DispatchAttemptOutcome => {
+    if (teleportBlocked(deps.db, thread.id) || getThread(deps.db, thread.id)?.executionTarget === "cloud") throw new ApiError(409, "teleport_in_progress", "Local dispatch is blocked during or after Teleport.");
     assertAutomaticRetry(deps.db, args);
     const entry = recordQueuedMessageWait(deps, {
       thread,

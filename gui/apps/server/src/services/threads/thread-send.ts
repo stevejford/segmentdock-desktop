@@ -538,6 +538,7 @@ async function sendThreadMessageWithoutContextClear(
   const beforeAppendInTransaction: SendThreadMessageTransactionPreflight = ({
     tx,
   }) => {
+    if (teleportBlocked(tx, thread.id) || getThread(tx, thread.id)?.executionTarget === "cloud") throw new ApiError(409, "teleport_in_progress", "Local execution is blocked during or after Teleport.");
     args.beforeAppendInTransaction?.({ tx });
     if (deferredFirstTurnContext) {
       requireDeferredFirstTurnContextCurrent(tx, {

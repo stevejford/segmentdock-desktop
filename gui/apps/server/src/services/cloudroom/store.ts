@@ -1,5 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { cloudroomCommands, cloudroomThreads, threads, threadPluginMetadata, type DbQueryConnection } from "@cloudroom/db";
+import { cloudroomCommands, cloudroomThreads, getThread, threads, threadPluginMetadata, type DbQueryConnection } from "@cloudroom/db";
 import type { ProjectCopyProgress, TeleportLocalStep } from "@cloudroom/domain";
 import { emitPluginThreadStatusEntered } from "../plugins/plugin-thread-events.js";
 
@@ -15,8 +15,15 @@ export function teleportProgress(db: DbQueryConnection, threadId: string): Telep
 }
 export const localTeleports = new Map<string, TeleportLocalStep>();
 export function teleportBlocked(db: DbQueryConnection, threadId: string): boolean {
-  const progress = teleportProgress(db, threadId);
-  return Boolean(progress && !["checking", "complete", "cancelled"].includes(progress.phase));
+  const seen = new Set<string>();
+  let id: string | null = threadId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const progress = teleportProgress(db, id);
+    if (progress && !["checking", "complete", "cancelled"].includes(progress.phase)) return true;
+    id = getThread(db, id)?.parentThreadId ?? null;
+  }
+  return false;
 }
 export function saveTeleportProgress(db: DbQueryConnection, threadId: string, value: TeleportProgress): void {
   db.insert(threadPluginMetadata).values({ threadId, pluginId: teleportNamespace, metadataJson: JSON.stringify(value) })
