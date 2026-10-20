@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
 import { BbLogo } from "@/components/ui/bb-logo";
+import { InviteFriendsArt } from "@/components/ui/invite-friends-art";
 import { useCloudroomAccount } from "@/hooks/queries/cloudroom-queries";
 import { fetchWithAppSurface } from "@/lib/app-surface";
 import { MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
@@ -85,10 +86,10 @@ export function InviteSidebarRow() {
   return (
     <div className="mt-2 border-t border-sidebar-border pt-2">
       <button type="button" onClick={() => open(true)} data-testid="settings-invite"
-        className="flex h-9 w-full items-center gap-2.5 rounded-md bg-[#f6821f]/30 px-2 text-sm font-semibold text-sidebar-foreground hover:bg-[#f6821f]/45 dark:bg-[#f6821f]/8 dark:hover:bg-[#f6821f]/15">
+        className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 text-base font-semibold text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         <TicketIcon />
         Invite friends
-        {left > 0 && left <= 3 && <span className="ml-auto rounded bg-[#f6821f] px-1.5 py-0.5 text-xs font-bold text-[#0e0d0b] ring-1 ring-black/15 dark:ring-0">{left} left</span>}
+        {left > 0 && left <= 3 && <span className="ml-auto text-base font-medium text-muted-foreground">{left} left</span>}
       </button>
     </div>
   );
@@ -100,21 +101,22 @@ export function InviteSettingsCard() {
   if (!list.data || nothingToShare(list.data)) return null;
   const left = list.data.left;
   return (
-    <div data-testid="settings-invite-card" className="flex min-h-13 items-center gap-3 rounded-lg bg-surface-recessed py-2 pr-2.5 pl-4">
-      <TicketIcon className="text-muted-foreground" />
-      <p className="min-w-0 flex-1 text-sm">
-        <span className="font-medium text-foreground">Enjoying {list.data.inviteOnly ? "Cloudroom" : "SegmentDock"}?</span>{" "}
-        <span className="text-muted-foreground">{list.data.inviteOnly ? "It's invite-only. Share it with up to 3 friends." : "Sign-up is open. Share up to 3 referral invitations."}</span>
-      </p>
+    <div data-testid="settings-invite-card" className="flex flex-wrap items-center gap-x-6 gap-y-5 rounded-xl border border-border bg-surface-recessed p-6">
+      <InviteFriendsArt />
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="text-xl leading-tight font-semibold text-foreground">Build with friends<span className="text-primary">.</span></p>
+        <p className="mt-2 text-base leading-relaxed text-muted-foreground">{list.data.inviteOnly ? "It's invite-only. Share it with up to 3 friends." : "Sign-up is open. Share up to 3 referral invitations."}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
       {left <= 3 && (
-        <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          <span className="flex gap-0.5">{[0, 1, 2].map((index) => <span key={index} className={cn("size-1.5 rounded-full bg-muted-foreground", index < 3 - left && "opacity-25")} />)}</span>
+        <span className="text-base text-muted-foreground">
           {left} left
         </span>
       )}
-      <button type="button" onClick={() => open(true)} className="h-8 shrink-0 rounded-md bg-[#f6821f] px-3 text-xs font-semibold text-[#0e0d0b] hover:brightness-95">
+      <button type="button" onClick={() => open(true)} className="min-h-12 rounded-lg bg-primary px-5 py-3 text-base font-semibold text-primary-foreground hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
         Invite a friend
       </button>
+      </div>
     </div>
   );
 }
