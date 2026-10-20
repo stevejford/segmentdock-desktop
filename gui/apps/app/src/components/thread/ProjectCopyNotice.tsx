@@ -66,13 +66,13 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
           <div className="h-px overflow-hidden bg-border">
             {progress.total ? (
               <div
-                className="h-full bg-primary transition-[width] duration-500"
+                className="h-full bg-foreground transition-[width] duration-500"
                 style={{
                   width: `${Math.max(4, (progress.completed / progress.total) * 100)}%`,
                 }}
               />
             ) : (
-              <div className="h-full w-1/3 animate-indeterminate-progress bg-gradient-to-r from-transparent via-primary to-transparent" />
+              <div className="h-full w-1/3 animate-indeterminate-progress bg-gradient-to-r from-transparent via-foreground to-transparent" />
             )}
           </div>
         )}
@@ -85,9 +85,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
       className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4"
     >
       <div role="status" className="flex items-start gap-3 p-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">
-          <AgentMascot identity={thread.id} action="error" size={44} />
-        </div>
+        <AgentMascot identity={thread.id} action="error" size={44} />
         <div className="min-w-0 flex-1">
           <p className="text-[1rem] font-medium text-foreground">
             Project files didn't copy

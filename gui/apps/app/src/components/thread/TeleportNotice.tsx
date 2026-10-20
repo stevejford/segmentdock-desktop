@@ -67,12 +67,12 @@ export function TeleportLocalNotice({
                   aria-hidden
                   className={cn(
                     "h-px w-4 transition-colors duration-300",
-                    index <= current ? "bg-primary/60" : "bg-border",
+                    index <= current ? "bg-foreground/60" : "bg-border",
                   )}
                 />
               )}
               {index < current ? (
-                <span className="grid size-3.5 place-items-center rounded-full bg-primary text-primary-foreground">
+                <span className="grid size-3.5 place-items-center rounded-full bg-foreground text-background">
                   <Icon name="Check" aria-hidden className="size-2.5" />
                 </span>
               ) : index === current ? (
@@ -280,7 +280,7 @@ export function TeleportNotice({
       {showBar && (
         <div className="h-0.5 bg-border">
           <div
-            className="h-full bg-primary transition-[width] duration-500"
+            className="h-full bg-foreground transition-[width] duration-500"
             style={{ width: `${percent}%` }}
           />
         </div>

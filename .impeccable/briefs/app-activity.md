@@ -58,3 +58,9 @@ User’s final logo placement correction: remove sidebar/capsule logos and resto
 The notice label correction uses1rem explicitly: the app’s text-base token renders at15px in the current theme, so its former use did not establish16px. Native menu/toggle checks passed on the installed intermediate build; final full-wordmark placement supersedes the earlier top-left capture. The final source build/typecheck and37 focused tests passed before this final size-token correction; the final size-token correction also passed the full54-task build/typecheck.
 
 Final full-logo metrics: desktop icon36px/wordmark22px/full width194.7px;390px and320px mobile icon32px/wordmark20px/full width177.0px. The billing CTA is16px with44px height. No horizontal overflow was observed in the1280/873/390/320 captures. Final installed footer/logo and native-navigation evidence is delivered separately in the ignored review directory.
+
+## User correction: clean mascot backgrounds and neutral progress
+
+The project-copy error character must have no orange warning backdrop. Completed transfer check markers, connectors and progress bars use the existing neutral foreground color, white on the dark theme, instead of orange beside the violet character. Preserve the character palette, main action button color, notice wording, controls and transfer behavior.
+
+The quality pass inspects all 15 activity actions in all four character colors, including active playback and static terminal states. The action gallery and transfer notices are checked at 1280, 873, 390 and 320px for wrapping, readable labels, clipped artwork and stray backgrounds. Current screenshots and DOM/CSS readbacks live in `../review/activity-quality/`; these establish component appearance and playback, not new model runs or physical phone testing.
