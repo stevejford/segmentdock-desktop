@@ -7,6 +7,13 @@ import { CloudUsageLimitNotice } from "@/components/CloudUsageLimitNotice";
 import { SegmentDockLogo } from "./SegmentDockLogo";
 import { Icon } from "@cloudroom/shared-ui/icon";
 import type { AgentAction } from "@/lib/agent-activity";
+import { makeThread } from "../../../.ladle/story-fixtures";
+import { ProjectCopyNotice } from "@/components/thread/ProjectCopyNotice";
+import {
+  TeleportLocalNotice,
+  TeleportNotice,
+} from "@/components/thread/TeleportNotice";
+import { TimelineStatusIndicator } from "@/components/thread/timeline/TimelineStatusIndicator";
 
 export default { title: "SegmentDock/Agent activity" };
 
@@ -126,8 +133,8 @@ export function Actions() {
       </section>
       <section className="space-y-4" aria-label="Navigation and billing">
         <h2 className="text-lg font-semibold">Navigation and billing</h2>
-        <div className="flex items-center gap-4">
-          <SegmentDockLogo />
+        <div className="flex flex-wrap items-center gap-4">
+          <SegmentDockLogo full />
           <span className="flex items-center gap-2">
             <Icon name="Laptop" className="size-5" />
             Local
@@ -139,6 +146,69 @@ export function Actions() {
         </div>
         <CloudUsageLimitNotice threadId="preview-thread" />
       </section>
+    </main>
+  );
+}
+
+export function TransferNotices() {
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-8">
+      <h1 className="text-2xl font-semibold">Transfer and recovery notices</h1>
+      <p className="text-base text-muted-foreground">
+        Real app components at their displayed size.
+      </p>
+      <TeleportLocalNotice threadId="preview-thread" step="downloading" />
+      <TeleportNotice
+        thread={makeThread({
+          id: "preview-thread",
+          teleport: {
+            id: "preview-transfer",
+            owner: "preview-thread",
+            phase: "uploading",
+            completed: 24,
+            total: 120,
+            cloudStarted: true,
+          },
+        })}
+      />
+      <ProjectCopyNotice
+        thread={makeThread({
+          id: "preview-thread",
+          projectCopy: {
+            phase: "uploading",
+            completed: 32_000_000,
+            total: 128_000_000,
+            secondsLeft: 70,
+          },
+        })}
+      />
+      <ProjectCopyNotice
+        thread={makeThread({
+          id: "preview-error",
+          projectCopy: {
+            phase: "error",
+            completed: 0,
+            total: 128_000_000,
+            error: "Connection interrupted",
+          },
+        })}
+      />
+      <TimelineStatusIndicator
+        className="text-base"
+        label={
+          <span className="flex items-center gap-3">
+            <AgentMascot
+              identity="preview-thread"
+              action="waiting"
+              animate
+              size={44}
+            />
+            <span className="min-w-0 break-words">
+              Waiting for your computer to reconnect
+            </span>
+          </span>
+        }
+      />
     </main>
   );
 }

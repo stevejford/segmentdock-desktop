@@ -46,7 +46,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
       >
         <div
           role="status"
-          className="flex min-w-0 items-center gap-2.5 px-3 py-2 text-sm"
+          className="flex min-w-0 items-center gap-3 px-3 py-2 text-[1rem]"
         >
           <AgentMascot
             identity={thread.id}
@@ -54,38 +54,13 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
             animate={!waiting}
             size={44}
           />
-          {cloning && <GithubFaviconIcon className="text-foreground" />}
-          <span className="shrink-0 font-medium text-foreground">{title}</span>
-          <span aria-hidden className="text-subtle-foreground">
-            ·
-          </span>
-          <span className="truncate text-muted-foreground">{detail}</span>
-          {!waiting && (
-            <svg
-              viewBox="0 0 16 16"
-              aria-hidden
-              className="ml-1 size-3.5 shrink-0 animate-spin"
-            >
-              <circle
-                cx="8"
-                cy="8"
-                r="6"
-                fill="none"
-                strokeWidth="2"
-                className="stroke-border"
-              />
-              <circle
-                cx="8"
-                cy="8"
-                r="6"
-                fill="none"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeDasharray="10 40"
-                className="stroke-primary"
-              />
-            </svg>
-          )}
+          <div className="min-w-0 flex-1 break-words">
+            <p className="flex items-center gap-2 font-medium text-foreground">
+              {cloning && <GithubFaviconIcon className="text-foreground" />}
+              {title}
+            </p>
+            <p className="text-muted-foreground">{detail}</p>
+          </div>
         </div>
         {!waiting && (
           <div className="h-px overflow-hidden bg-border">
@@ -110,20 +85,21 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
       className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4"
     >
       <div role="status" className="flex items-start gap-3 p-3">
-        <div className="grid size-7 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">
+        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">
           <AgentMascot identity={thread.id} action="error" size={44} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">
+          <p className="text-[1rem] font-medium text-foreground">
             Project files didn't copy
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[1rem] text-muted-foreground">
             Your agent can still work and pull files itself.
           </p>
-          <div className="mt-2.5 flex gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             {!thread.teleport && (
               <Button
                 size="sm"
+                className="min-h-11 text-[1rem]"
                 disabled={retry.isPending}
                 onClick={() => retry.mutate()}
               >
@@ -132,6 +108,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
             )}
             <Button
               size="sm"
+              className="min-h-11 text-[1rem]"
               variant="outline"
               onClick={() => void fixPrompt.copy()}
             >

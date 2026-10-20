@@ -20,7 +20,6 @@ import {
   SidebarTrigger,
   useCloseMobileSidebar,
 } from "@/components/ui/sidebar.js";
-import { SegmentDockLogo } from "@/components/agent/SegmentDockLogo";
 import { SidebarHistoryNavigationControls } from "@/components/sidebar/SidebarHistoryNavigationControls";
 import {
   ThreadTitleMentionResourcesProvider,
@@ -242,7 +241,6 @@ function SidebarTriggerOverlay({
             )}
           >
             <SidebarTrigger {...triggerProps} />
-            <SegmentDockLogo className="mx-1 size-6" />
             <SidebarHistoryNavigationControls
               onNavigate={closeOnMobile}
               className="gap-0.5"
@@ -833,6 +831,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   <main className="flex min-h-0 flex-1 flex-col p-4 md:p-5">
                     {children}
                   </main>
+                  <CloudroomVersionMark />
                 </div>
               </SidebarInset>
               <SidebarTriggerOverlay
@@ -863,7 +862,6 @@ export function AppLayout({ children }: AppLayoutProps) {
           </ThreadActionsProvider>
         </ThreadTitleMentionResourcesProvider>
       </ProjectActionsProvider>
-      <CloudroomVersionMark />
     </TooltipProvider>
   );
 }

@@ -44,11 +44,11 @@ export function TeleportLocalNotice({
       <div
         role="status"
         aria-label={`Teleporting to Local: ${LOCAL_STEPS[current]?.[1]}`}
-        className="p-0.5 text-xs"
+        className="p-3 text-[1rem]"
       >
         <ol
           className={cn(
-            "flex min-w-0 items-center gap-1.5",
+            "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2",
             PROMPT_STACK_INLAY_SEGMENT_CLASS,
           )}
         >
@@ -179,11 +179,11 @@ export function TeleportNotice({
       className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4"
       style={{ minHeight: PROMPT_STACK_CARD_ROW_HEIGHT }}
     >
-      <div className="flex items-center gap-0.5 p-0.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2 p-3 text-[1rem]">
         <div
           role="status"
           className={cn(
-            "flex min-w-0 items-center gap-1.5",
+            "flex min-w-0 flex-1 basis-56 items-center gap-3",
             PROMPT_STACK_INLAY_SEGMENT_CLASS,
           )}
         >
@@ -201,15 +201,18 @@ export function TeleportNotice({
             animate={!failed && !complete && owner && !paused}
             size={44}
           />
-          <span className="shrink-0 text-foreground">{title}</span>
-          <span className="min-w-0 truncate text-muted-foreground">
-            {detail}
-          </span>
+          <div className="min-w-0 flex-1 break-words">
+            <p className="font-medium text-foreground">{title}</p>
+            <p className="text-muted-foreground">{detail}</p>
+          </div>
         </div>
         <BannerActionSlot hideInTiny={false}>
           {!owner && (
             <RouteAnchor
-              className={PROMPT_BANNER_ACTION_BUTTON_CLASS}
+              className={cn(
+                PROMPT_BANNER_ACTION_BUTTON_CLASS,
+                "min-h-11 px-3 text-[1rem]",
+              )}
               href={getThreadRoutePath({
                 projectId: thread.projectId,
                 threadId: progress.owner,
@@ -220,6 +223,7 @@ export function TeleportNotice({
           )}
           {owner && failed && (
             <PromptBannerActionButton
+              className="min-h-11 px-3 text-[1rem]"
               disabled={action.isPending}
               onClick={() => action.mutate("start")}
             >
@@ -228,6 +232,7 @@ export function TeleportNotice({
           )}
           {owner && !complete && progress.cloudStarted && (
             <PromptBannerActionButton
+              className="min-h-11 px-3 text-[1rem]"
               disabled={stop.isPending}
               onClick={() => stop.mutate(thread.id)}
             >
@@ -236,6 +241,7 @@ export function TeleportNotice({
           )}
           {owner && !complete && !progress.cloudStarted && (
             <PromptBannerActionButton
+              className="min-h-11 px-3 text-[1rem]"
               disabled={action.isPending || progress.phase === "cancelling"}
               onClick={() => action.mutate("cancel")}
             >
@@ -258,7 +264,7 @@ export function TeleportNotice({
         <p
           role={failed ? "alert" : "status"}
           className={cn(
-            "whitespace-pre-wrap break-words px-3 pb-2 text-xs",
+            "whitespace-pre-wrap break-words px-3 pb-2 text-[1rem]",
             failed ? "text-destructive" : "text-muted-foreground",
           )}
         >

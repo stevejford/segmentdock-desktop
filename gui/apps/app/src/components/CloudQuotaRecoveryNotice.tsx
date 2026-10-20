@@ -15,7 +15,7 @@ export function CloudQuotaRecoveryNotice({
       className="space-y-2 p-3 text-sm"
     >
       <div role="status">
-        <p className="flex items-center gap-3 text-base font-medium">
+        <p className="flex items-center gap-3 text-[1rem] font-medium">
           <AgentMascot
             identity={threadId}
             action={

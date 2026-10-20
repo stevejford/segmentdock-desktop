@@ -75,7 +75,7 @@ export function MissingProviderCliRow({
 
   return (
     <div className={cn("flex flex-col gap-3 py-1", className)}>
-      <p className="flex items-center gap-2.5 text-base font-semibold text-foreground">
+      <p className="flex items-center gap-2.5 text-[1rem] font-semibold text-foreground">
         <AgentMascot
           identity={threadId}
           action={
@@ -127,7 +127,7 @@ export function MissingProviderCliRow({
         )}
       </div>
       {retry.error && (
-        <p role="alert" className="pl-7 text-xs text-destructive">
+        <p role="alert" className="pl-7 text-[1rem] text-destructive">
           {retry.error.message.replace(/^HTTP \d+: /, "")}
         </p>
       )}

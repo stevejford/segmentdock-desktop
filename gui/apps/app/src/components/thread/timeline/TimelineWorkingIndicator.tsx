@@ -5,7 +5,7 @@ import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 
-const INDICATOR_HEADER_CLASS_NAME = "min-h-14 items-center text-base";
+const INDICATOR_HEADER_CLASS_NAME = "min-h-14 items-center text-[1rem]";
 
 interface TimelineWorkingIndicatorProps {
   label?: string;

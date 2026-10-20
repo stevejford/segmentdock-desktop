@@ -274,8 +274,8 @@ export function ThreadTimelineSurface({
             }
             className={
               hostConnectionNotice.tone === "error"
-                ? "mt-4 text-destructive"
-                : "mt-4"
+                ? "mt-4 text-[1rem] text-destructive"
+                : "mt-4 text-[1rem]"
             }
           />
         ) : null}
