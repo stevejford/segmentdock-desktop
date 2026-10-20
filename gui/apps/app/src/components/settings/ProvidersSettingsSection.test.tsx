@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import type { ProviderInfo } from "@cloudroom/domain";
 import { defaultAppSettings } from "@cloudroom/domain";
 import { makeProviderInfo } from "@cloudroom/test-helpers/domain-fixtures";
@@ -21,13 +22,22 @@ import {
 
 const mocks = vi.hoisted(() => ({
   providers: [] as ProviderInfo[],
+  hostId: null as string | null,
+  states: [] as { providerId: string; status: string }[],
+  refetch: vi.fn(),
+  signal: null as
+    | ((signal: { pluginId: string; channel: string }) => void)
+    | null,
 }));
 
 vi.mock("@/hooks/queries/system-queries", () => ({
   useHostProviderCliStatus: () => ({ data: undefined }),
   useInstallableProviders: () => ({ data: [] }),
   useSystemConfig: () => ({ data: undefined }),
-  useSystemProviderStates: () => ({ data: undefined, refetch: vi.fn() }),
+  useSystemProviderStates: () => ({
+    data: { providers: mocks.states },
+    refetch: mocks.refetch,
+  }),
   useSystemProviders: () => ({ data: mocks.providers, isPending: false }),
 }));
 
@@ -36,7 +46,17 @@ vi.mock("@/hooks/queries/cloudroom-queries", () => ({
 }));
 
 vi.mock("@/hooks/useHostDaemon", () => ({
-  useHostDaemon: () => ({ localDaemonHostId: null }),
+  useHostDaemon: () => ({ localDaemonHostId: mocks.hostId }),
+}));
+vi.mock("@/lib/ws", () => ({
+  wsManager: {
+    onPluginSignal: (callback: typeof mocks.signal) => {
+      mocks.signal = callback;
+      return () => {
+        mocks.signal = null;
+      };
+    },
+  },
 }));
 
 function provider(id: string, displayName: string): ProviderInfo {
@@ -57,15 +77,51 @@ function provider(id: string, displayName: string): ProviderInfo {
   });
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.hostId = null;
+  mocks.states = [];
+  mocks.refetch.mockClear();
+});
 
 function withQueryClient({ children }: { children: ReactNode }) {
   return (
-    <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        {children}
+      </QueryClientProvider>
+    </MemoryRouter>
   );
 }
 
 describe("ProvidersSettingsSection", () => {
+  it("recognises a connected provider, links its account settings and refreshes account changes", () => {
+    mocks.providers = [provider("codex", "Codex")];
+    mocks.hostId = "fixture-host";
+    mocks.states = [{ providerId: "codex", status: "ready" }];
+    render(
+      <ProvidersSettingsSection
+        disabled={false}
+        generalSettings={defaultAppSettings}
+        onGeneralSettingsChange={vi.fn()}
+      />,
+      { wrapper: withQueryClient },
+    );
+    expect(screen.queryByText("Account help")).toBeNull();
+    expect(
+      screen.getByText("Signed in to Codex on this computer"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Manage Codex accounts" })
+        .getAttribute("href"),
+    ).toBe("/settings/plugins/provider-codex");
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    mocks.signal?.({ pluginId: "another-plugin", channel: "accounts-changed" });
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    mocks.signal?.({ pluginId: "accounts", channel: "accounts-changed" });
+    expect(mocks.refetch).toHaveBeenCalledTimes(2);
+  });
   it("shows reorder handles and writes the default as a user setting", () => {
     mocks.providers = [
       provider("alpha", "Alpha"),

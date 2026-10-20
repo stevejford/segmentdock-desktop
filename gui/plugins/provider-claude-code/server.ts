@@ -29,7 +29,8 @@ export default function plugin(bb: BbPluginApi) {
         : (hostId ?? (await bb.sdk.system.config()).primaryHostId);
       if (!target) throw new Error("No local machine is connected.");
       const status = await host.call("account", input, { hostId: target });
-      if (status.state !== "missing" || input.action !== "status") return status;
+      if (status.state !== "missing" || input.action !== "status")
+        return status;
       return (await hasSuppliedClaudeLogin(bb, target))
         ? { ...status, state: "connected" as const }
         : status;
@@ -40,20 +41,21 @@ export default function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Claude Code memory",
       description:
-        "Allow Claude Code to read and write its native auto-memory for Cloudroom threads.",
+        "Allow Claude Code to read and write its native auto-memory for SegmentDock threads.",
       default: true,
     },
     subagentsDisabled: {
       type: "boolean",
       label: "Disable provider subagents",
       description:
-        "Hide Claude Code's native Task tool so agents use Cloudroom for delegation.",
+        "Hide Claude Code's native Task tool so agents use SegmentDock for delegation.",
       default: true,
     },
     workflowsDisabled: {
       type: "boolean",
       label: "Disable Workflow tool",
-      description: "Hide Claude Code's native Workflow tool for Cloudroom threads.",
+      description:
+        "Hide Claude Code's native Workflow tool for SegmentDock threads.",
       default: false,
     },
     chromeEnabled: {
@@ -148,7 +150,8 @@ async function hasSuppliedClaudeLogin(
   try {
     const { providers } = await bb.sdk.system.providerStates({ hostId });
     return providers.some(
-      (provider) => provider.providerId === "claude-code" && provider.status === "ready",
+      (provider) =>
+        provider.providerId === "claude-code" && provider.status === "ready",
     );
   } catch {
     return false;

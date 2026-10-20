@@ -10,8 +10,10 @@ export function CloudroomVersionMark() {
   if (getBbDesktopInfo() === null) return null;
 
   return (
-    <div className="flex min-h-12 shrink-0 items-center justify-center gap-4 px-4 pb-1 select-none text-sm text-muted-foreground max-md:hidden">
-      <DesktopUpdateNote />
+    <div className="grid min-h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 py-1 select-none text-sm text-muted-foreground max-md:hidden">
+      <div className="min-w-0 break-words">
+        <DesktopUpdateNote />
+      </div>
       <SegmentDockLogo full />
     </div>
   );

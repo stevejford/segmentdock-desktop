@@ -26,7 +26,7 @@ export function CloudQuotaRecoveryNotice({
                   : "transferring"
             }
             animate={recovery.state === "pending"}
-            size={44}
+            size={22}
           />
           {recovery.state === "continued"
             ? "Codex account switched"

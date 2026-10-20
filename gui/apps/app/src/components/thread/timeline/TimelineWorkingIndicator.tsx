@@ -5,7 +5,7 @@ import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 
-const INDICATOR_HEADER_CLASS_NAME = "min-h-14 items-center text-[1rem]";
+const INDICATOR_HEADER_CLASS_NAME = "min-h-7 items-center text-[1rem]";
 
 interface TimelineWorkingIndicatorProps {
   label?: string;
@@ -33,7 +33,7 @@ export function TimelineWorkingIndicator({
       identity={identity}
       action={action ?? (isThinking ? "thinking" : "working")}
       animate={animate}
-      size={56}
+      size={28}
     />
   );
 
@@ -44,7 +44,10 @@ export function TimelineWorkingIndicator({
           reasoningExpansionKey={reasoningId}
           expandable={hasDetails}
           leadingContent={mascot}
-          headerClassName={INDICATOR_HEADER_CLASS_NAME}
+          headerClassName={cn(
+            INDICATOR_HEADER_CLASS_NAME,
+            hasDetails && "min-h-11",
+          )}
           title={{
             segments: [
               { text: resolvedLabel, em: false, shimmer: true, truncate: true },

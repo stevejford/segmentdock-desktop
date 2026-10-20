@@ -20,6 +20,7 @@ export const accountViewSchema = z.object({
   email: z.string().nullable(),
   plan: z.string().nullable(),
   inUse: z.boolean(),
+  connectionState: z.enum(["connected", "missing", "unknown"]).optional(),
   automatic: z.boolean().optional(),
   resetCredits: z
     .object({

@@ -52,7 +52,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
             identity={thread.id}
             action={waiting ? "paused" : "transferring"}
             animate={!waiting}
-            size={44}
+            size={22}
           />
           <div className="min-w-0 flex-1 break-words">
             <p className="flex items-center gap-2 font-medium text-foreground">
@@ -85,7 +85,7 @@ export function ProjectCopyNotice({ thread }: { thread: Thread }) {
       className="ml-auto mr-3 w-fit max-w-[calc(100%-1.5rem)] overflow-hidden sm:mr-4"
     >
       <div role="status" className="flex items-start gap-3 p-3">
-        <AgentMascot identity={thread.id} action="error" size={44} />
+        <AgentMascot identity={thread.id} action="error" size={22} />
         <div className="min-w-0 flex-1">
           <p className="text-[1rem] font-medium text-foreground">
             Project files didn't copy

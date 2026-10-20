@@ -80,7 +80,7 @@ export function TeleportLocalNotice({
                   identity={threadId}
                   action="transferring"
                   animate
-                  size={44}
+                  size={22}
                 />
               ) : (
                 <span
@@ -199,7 +199,7 @@ export function TeleportNotice({
                     : "transferring"
             }
             animate={!failed && !complete && owner && !paused}
-            size={44}
+            size={22}
           />
           <div className="min-w-0 flex-1 break-words">
             <p className="font-medium text-foreground">{title}</p>

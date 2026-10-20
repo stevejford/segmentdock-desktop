@@ -267,7 +267,7 @@ export function ThreadTimelineSurface({
                     hostConnectionNotice.tone === "error" ? "error" : "waiting"
                   }
                   animate={hostConnectionNotice.tone === "pending"}
-                  size={44}
+                  size={22}
                 />
                 {hostConnectionNotice.label}
               </span>

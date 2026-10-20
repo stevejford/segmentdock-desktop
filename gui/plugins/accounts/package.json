@@ -18,7 +18,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "prepare:bundled": "bb-plugin-build prepare-bundled"
+    "prepare:bundled": "bb-plugin-build prepare-bundled",
+    "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@cloudroom/process-utils": "workspace:*",
@@ -31,6 +32,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "react": "^19.0.0",
-    "typescript": "npm:@typescript/typescript6@^6.0.2"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^4.1.1"
   }
 }

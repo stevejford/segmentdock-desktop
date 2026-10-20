@@ -1558,7 +1558,7 @@ function TimelineRowView({
                         ? "searching"
                         : "reading"
                   }
-                  size={44}
+                  size={22}
                 />
               ) : (
                 <Icon
@@ -1611,7 +1611,7 @@ function TimelineRowView({
             <AgentMascot
               identity={row.threadId}
               {...mascotActivity}
-              size={44}
+              size={22}
             />
           )}
           {(!mascotActivity ||
@@ -1706,7 +1706,7 @@ function TimelineExpandableRowView({
             <AgentMascot
               identity={row.threadId}
               {...mascotActivity}
-              size={44}
+              size={22}
             />
             {row.kind === "work" && workRowPresentation(row) && (
               <TimelineLeadingIcon

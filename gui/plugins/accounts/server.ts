@@ -227,9 +227,33 @@ export default async function plugin(bb: BbPluginApi) {
     void refreshUsage(account, true);
   };
 
+  const localConnection = async (provider: Provider) => {
+    try {
+      const result = await bb.sdk.system.providerStates();
+      const state = result.providers.find(
+        (entry) => entry.providerId === provider,
+      );
+      return {
+        state:
+          state?.status === "ready"
+            ? ("connected" as const)
+            : state?.status === "unauthenticated" ||
+                state?.status === "expired" ||
+                state?.status === "not_installed"
+              ? ("missing" as const)
+              : ("unknown" as const),
+        email: state?.accountEmail ?? null,
+      };
+    } catch {
+      return { state: "unknown" as const, email: null };
+    }
+  };
   const claudeView = async (): Promise<AccountView[]> => {
     const using = current("claude-code");
-    const localEmail = await localClaudeEmail();
+    const [localEmail, connection] = await Promise.all([
+      localClaudeEmail(),
+      localConnection("claude-code"),
+    ]);
     const rows: AccountView[] = ids().map((id) => {
       const account = accounts.find((entry) => entry.id === id);
       const measured = usage.get(id);
@@ -238,7 +262,13 @@ export default async function plugin(bb: BbPluginApi) {
         name: account?.name ?? null,
         email: id === LOCAL ? localEmail : (account?.email ?? null),
         plan: account?.plan ?? null,
-        inUse: id === using,
+        inUse: id === using && (id !== LOCAL || connection.state !== "missing"),
+        connectionState:
+          id === LOCAL
+            ? connection.state
+            : measured?.signInAgain
+              ? "missing"
+              : "connected",
         limitedUntil: limitedUntil("claude-code", id),
         error: measured?.error ?? null,
         // Accounts not in use aren't checked, so a window past its reset shows empty.
@@ -247,7 +277,7 @@ export default async function plugin(bb: BbPluginApi) {
             ? { ...window, usedPercent: 0, resetsAt: null }
             : window,
         ),
-        needsSignIn: false,
+        needsSignIn: id === LOCAL && connection.state === "missing",
       };
     });
     // Keep the Mac's Claude login visible until it is added again (ADR 0197).
@@ -259,6 +289,7 @@ export default async function plugin(bb: BbPluginApi) {
         email: localEmail,
         plan: null,
         inUse: false,
+        connectionState: connection.state,
         limitedUntil: null,
         error: null,
         windows: [],
@@ -273,6 +304,7 @@ export default async function plugin(bb: BbPluginApi) {
       result ?? (await bb.sdk.cloudroom.codexAccounts({ action: "list" })),
     );
     const selected = list.accounts.find((account) => account.inUse);
+    const connection = await localConnection("codex");
     codexInUse = selected?.id ?? LOCAL;
     codexAccounts = list.accounts.length;
     return [
@@ -281,15 +313,24 @@ export default async function plugin(bb: BbPluginApi) {
         name: null,
         email: await localCodexEmail(),
         plan: null,
-        inUse: !selected,
+        inUse: !selected && connection.state !== "missing",
+        connectionState:
+          selected &&
+          connection.email === null &&
+          connection.state === "connected"
+            ? "unknown"
+            : connection.state,
         automatic: list.automatic,
         limitedUntil: limitedUntil("codex", LOCAL),
         error: null,
         windows: [],
-        needsSignIn: false,
+        needsSignIn: connection.state === "missing",
       },
       ...list.accounts.map((account) => ({
         ...account,
+        connectionState: account.error
+          ? ("unknown" as const)
+          : ("connected" as const),
         automatic: list.automatic,
         limitedUntil: limitedUntil("codex", account.id),
         needsSignIn: false,
@@ -430,7 +471,7 @@ export default async function plugin(bb: BbPluginApi) {
       if (!account) return [];
       const secret = await readSecret(account).catch(() => null);
       if (!secret) return [];
-      const reason = `Cloudroom account ${account.email ?? account.id}`;
+      const reason = `SegmentDock account ${account.email ?? account.id}`;
       return [
         { name: "CLAUDE_CODE_OAUTH_TOKEN", value: secret.accessToken, reason },
         { name: "ANTHROPIC_API_KEY", value: "", reason },

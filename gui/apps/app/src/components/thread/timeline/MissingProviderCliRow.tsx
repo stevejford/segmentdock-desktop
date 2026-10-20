@@ -82,7 +82,7 @@ export function MissingProviderCliRow({
             status?.installed ? "success" : installing ? "coding" : "error"
           }
           animate={installing}
-          size={44}
+          size={22}
         />
         {status?.installed
           ? `${name} CLI is installed`

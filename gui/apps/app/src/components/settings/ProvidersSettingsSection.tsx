@@ -5,6 +5,7 @@ import {
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { invalidateHostProviderCliStatus } from "@/hooks/cache-owners/provider-cli-status-cache-owner";
 import type {
   AppSettings,
@@ -43,7 +44,12 @@ import {
   useCloudLogin,
 } from "@/components/CodexConnectionPanel";
 import { sdk } from "@/lib/sdk";
-import { ProviderAccountHelp } from "@/components/ProviderAccountHelp";
+import {
+  ProviderAccountHelp,
+  PROVIDER_ACCOUNT_PAGES,
+} from "@/components/ProviderAccountHelp";
+import { getPluginConfigurationRoutePath } from "@/lib/route-paths";
+import { wsManager } from "@/lib/ws";
 import { RowStateControl, RowVersions } from "./UpdatesSettingsSection";
 import {
   cloudCanRunHarness,
@@ -73,10 +79,10 @@ interface ProvidersSettingsSectionProps {
 }
 
 const CELL = {
-  mac: "sm:w-20",
-  cloud: "sm:w-24",
-  auto: "sm:w-24",
-  status: "sm:w-20",
+  mac: "@2xl/providers:w-20",
+  cloud: "@2xl/providers:w-24",
+  auto: "@2xl/providers:w-24",
+  status: "@2xl/providers:w-20",
 } as const;
 
 const TABLE_BUTTON = "h-7 px-2.5 text-xs";
@@ -166,12 +172,14 @@ function Cell({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center gap-1.5 sm:justify-center",
+        "flex shrink-0 items-center gap-1.5 @2xl/providers:justify-center",
         className,
       )}
     >
       {label === undefined ? null : (
-        <span className="text-xs text-muted-foreground sm:hidden">{label}</span>
+        <span className="text-xs text-muted-foreground @2xl/providers:hidden">
+          {label}
+        </span>
       )}
       {children}
     </span>
@@ -192,7 +200,7 @@ function Cells({
   status: ReactNode;
 }) {
   return (
-    <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 pl-8 sm:contents">
+    <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 pl-8 @2xl/providers:contents">
       <Cell label="Local" className={CELL.mac}>
         {mac}
       </Cell>
@@ -204,7 +212,9 @@ function Cells({
       <Cell label="Auto-update" className={CELL.auto}>
         {auto}
       </Cell>
-      <Cell className={cn("max-sm:ml-auto", CELL.status)}>{status}</Cell>
+      <Cell className={cn("ml-auto @2xl/providers:ml-0", CELL.status)}>
+        {status}
+      </Cell>
     </span>
   );
 }
@@ -259,7 +269,7 @@ function MacLogin({
   provider: ProviderInfo;
   state: SystemProviderState | undefined;
 }) {
-  if (state === undefined) return null;
+  if (state === undefined) return DASH;
   if (state.status !== "unauthenticated" && state.status !== "expired") {
     return state.status === "ready" ? (
       <Check label={`Signed in to ${provider.displayName} on this computer`} />
@@ -486,47 +496,68 @@ function SortableProviderRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "group/provider-row flex-wrap sm:flex-nowrap",
+        "group/provider-row flex-wrap @2xl/providers:flex-nowrap",
         isDragging && "relative z-10 rounded-md bg-card opacity-90 shadow-lift",
       )}
     >
       {handle}
       <ProviderRowIcon provider={provider} />
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate font-medium">{provider.displayName}</span>
-        <ProviderAccountHelp
-          providerId={provider.id}
-          icon={<ProviderRowIcon provider={provider} />}
-          onCheck={async () => {
-            onLoginChange();
-          }}
-        />
-        <RowVersions
-          current={status?.currentVersion ?? null}
-          latest={status?.latestVersion ?? null}
-        />
-        <FailedNote hostId={hostId} provider={provider} status={status} />
-        {!provider.available ? (
-          <SettingsBadge>Unavailable</SettingsBadge>
-        ) : null}
-        {isDefault ? (
-          <SettingsBadge>Default</SettingsBadge>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground opacity-0 group-hover/provider-row:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
-            disabled={disabled || !provider.available}
-            onClick={() =>
-              onGeneralSettingsChange({
-                ...generalSettings,
-                defaultProviderId: provider.id,
-              })
-            }
-          >
-            Make default
-          </Button>
-        )}
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="break-words font-medium">
+            {provider.displayName}
+          </span>
+          <RowVersions
+            current={status?.currentVersion ?? null}
+            latest={status?.latestVersion ?? null}
+          />
+          <FailedNote hostId={hostId} provider={provider} status={status} />
+          {!provider.available ? (
+            <SettingsBadge>Unavailable</SettingsBadge>
+          ) : null}
+          {isDefault ? <SettingsBadge>Default</SettingsBadge> : null}
+        </span>
+        <span className="flex flex-wrap items-center gap-x-4">
+          {provider.pluginId ? (
+            <Link
+              to={getPluginConfigurationRoutePath({
+                pluginId: provider.pluginId,
+              })}
+              className="inline-flex min-h-8 items-center rounded-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label={`Manage ${provider.displayName} ${PROVIDER_ACCOUNT_PAGES[provider.id]?.multipleAccounts ? "accounts" : "settings"}`}
+            >
+              {PROVIDER_ACCOUNT_PAGES[provider.id]?.multipleAccounts
+                ? "Manage accounts"
+                : "Settings"}
+            </Link>
+          ) : null}
+          {state?.status === "unauthenticated" ||
+          state?.status === "expired" ? (
+            <ProviderAccountHelp
+              providerId={provider.id}
+              icon={<ProviderRowIcon provider={provider} />}
+              onCheck={async () => {
+                onLoginChange();
+              }}
+            />
+          ) : null}
+          {!isDefault ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 px-0 text-inherit font-normal text-muted-foreground opacity-100 @2xl/providers:opacity-0 group-hover/provider-row:opacity-100 focus-visible:opacity-100"
+              disabled={disabled || !provider.available}
+              onClick={() =>
+                onGeneralSettingsChange({
+                  ...generalSettings,
+                  defaultProviderId: provider.id,
+                })
+              }
+            >
+              Make default
+            </Button>
+          ) : null}
+        </span>
       </span>
       <Cells
         showCloud={showCloud}
@@ -626,7 +657,7 @@ function NotInstalledRow({
 }) {
   const { busy, startInstall } = useCliJob(hostId, provider.id);
   return (
-    <SettingsRow className="flex-wrap sm:flex-nowrap">
+    <SettingsRow className="flex-wrap @2xl/providers:flex-nowrap">
       <span className="-ml-2 w-7 shrink-0" />
       <span className="opacity-50">
         <ProviderRowIcon provider={provider} />
@@ -658,7 +689,7 @@ function NotInstalledRow({
 
 function TableHeader({ showCloud }: { showCloud: boolean }) {
   return (
-    <div className="mb-2.5 hidden items-center gap-3 border-b border-border pb-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground sm:flex">
+    <div className="mb-2.5 hidden items-center gap-3 border-b border-border pb-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground @2xl/providers:flex">
       <span className="flex-1 pl-16">Agent</span>
       <span className={cn("text-center", CELL.mac)}>Local</span>
       {showCloud ? (
@@ -758,6 +789,22 @@ export function ProvidersSettingsSection({
     () => void refetchStates(),
     [refetchStates],
   );
+  useEffect(() => {
+    if (hostId === null) return;
+    refreshStates();
+    return wsManager.onPluginSignal((signal) => {
+      if (
+        signal.pluginId !== "accounts" ||
+        signal.channel !== "accounts-changed"
+      )
+        return;
+      refreshStates();
+      void queryClient.invalidateQueries({ queryKey: ["claude-connection"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["cloudroom-codex-auth"],
+      });
+    });
+  }, [hostId, queryClient, refreshStates]);
   const states = new Map(
     (statesQuery.data?.providers ?? []).map((state) => [
       state.providerId,
@@ -816,6 +863,7 @@ export function ProvidersSettingsSection({
   return (
     <SettingsSection
       title="Providers"
+      bodyClassName="@container/providers"
       description="Your agents: logins, versions, updates, and the default for new chats. Existing chats keep their selected provider. Choose Local in the chat to use local-only providers; Cloud lists only its supported providers."
     >
       {providersQuery.isPending ? (

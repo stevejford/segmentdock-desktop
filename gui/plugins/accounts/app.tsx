@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@cloudroom/shared-ui/dropdown-menu";
 import { Icon } from "@cloudroom/shared-ui/icon";
+import { Switch } from "@cloudroom/shared-ui/switch";
 import { cn } from "@cloudroom/shared-ui/lib/utils";
 import {
   ACCOUNTS_CHANGED,
@@ -45,28 +46,44 @@ function windowLabel(label: string): string {
     .replace("Weekly", "7d");
 }
 
-const tileClass = "flex min-h-32 flex-col rounded-lg border p-3.5 text-sm";
+const tileClass = "flex min-w-0 flex-col gap-3 py-4 text-[1rem]";
 
 /** The Mac's own login, before Cloudroom has its own sign-in for it. */
 function TerminalTile({
   account,
+  provider,
+  disabled,
   onSignIn,
 }: {
   account: AccountView;
+  provider: Provider;
+  disabled: boolean;
   onSignIn: () => void;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onSignIn}
+      aria-label={`Connect ${provider === "codex" ? "Codex" : "Claude Code"} account${account.email ? ` ${account.email}` : ""}`}
       className={cn(
         tileClass,
-        "items-center justify-center gap-2.5 border-dashed border-border text-center text-muted-foreground hover:border-foreground/50 hover:text-foreground",
+        "w-full flex-row items-center gap-3 text-left text-muted-foreground hover:text-foreground disabled:opacity-50",
       )}
     >
-      <Icon name="Terminal" className="size-4" />
-      <span className="font-medium text-foreground">Add Terminal login</span>
-      <span className="max-w-full truncate text-xs">{account.email}</span>
+      <Icon name="Terminal" className="size-5 shrink-0" />
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="block break-words font-medium text-foreground">
+          {account.email ??
+            `Connect ${provider === "codex" ? "Codex" : "Claude Code"}`}
+        </span>
+        <span className="block text-[0.875rem]">
+          {account.connectionState === "missing"
+            ? "Sign-in needed"
+            : "Connect for Local and Cloud"}
+        </span>
+      </span>
+      <span className="shrink-0 underline underline-offset-4">Connect</span>
     </button>
   );
 }
@@ -74,12 +91,14 @@ function TerminalTile({
 function AccountTile({
   account,
   index,
+  disabled,
   onUse,
   onRename,
   onRemove,
 }: {
   account: AccountView;
   index: number;
+  disabled: boolean;
   onUse: () => void;
   onRename: (name: string) => void;
   onRemove: () => void;
@@ -94,18 +113,21 @@ function AccountTile({
       ? local
         ? "Terminal login"
         : "Available to agents"
-      : account.inUse
-        ? "Default account"
-        : "Not selected",
+      : null,
     local && account.email ? "This computer" : null,
     account.name ? account.email : null,
     account.plan,
   ]
     .filter(Boolean)
     .join(" · ");
-  const status = account.limitedUntil
-    ? `Limit hit · resets in ${until(account.limitedUntil)}`
-    : account.error;
+  const status =
+    account.connectionState === "missing"
+      ? "Sign-in needed"
+      : account.connectionState === "unknown"
+        ? "Connection could not be checked"
+        : account.limitedUntil
+          ? `Limit hit · resets in ${until(account.limitedUntil)}`
+          : account.error;
   const bonusExpiry = Math.min(
     ...(account.resetCredits?.credits ?? []).flatMap((credit) =>
       credit.isSupportedByPlan &&
@@ -117,13 +139,8 @@ function AccountTile({
     ),
   );
   return (
-    <div
-      className={cn(
-        tileClass,
-        account.inUse ? "border-foreground/50" : "border-border",
-      )}
-    >
-      <div className="flex min-h-7 items-center justify-between gap-2">
+    <div className={tileClass} role="group" aria-label={`${name} account`}>
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         {editing ? (
           <input
             autoFocus
@@ -131,7 +148,7 @@ function AccountTile({
             defaultValue={account.name ?? ""}
             placeholder={fallback}
             maxLength={60}
-            className="w-full rounded border border-border bg-transparent px-1.5 py-0.5 text-sm text-foreground outline-none focus:border-foreground/50"
+            className="min-w-0 flex-1 basis-48 rounded border border-border bg-transparent px-1.5 py-0.5 text-sm text-foreground outline-none focus:border-foreground/50"
             onKeyDown={(event) => {
               if (event.key === "Escape")
                 event.currentTarget.value = account.name ?? "";
@@ -145,51 +162,78 @@ function AccountTile({
             }}
           />
         ) : (
-          <div className="truncate font-medium text-foreground" title={name}>
+          <div
+            className="min-w-0 flex-1 basis-48 break-words font-medium text-foreground"
+            title={name}
+          >
             {name}
           </div>
         )}
-        {local ? null : (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 shrink-0 text-muted-foreground"
-                aria-label="Account actions"
-              >
-                <Icon name="MoreHorizontal" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              // Keep focus on the rename field instead of the menu button.
-              onCloseAutoFocus={(event) => event.preventDefault()}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {account.inUse ? (
+            <span className="flex items-center gap-1.5 text-[0.875rem] text-muted-foreground">
+              <Icon name="Check" className="size-4 text-success" /> Default
+            </span>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="min-h-11 text-[0.875rem]"
+              disabled={disabled}
+              onClick={onUse}
             >
-              <DropdownMenuItem onSelect={() => setEditing(true)}>
-                <Icon name="Edit" /> Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={onRemove}
-                className="text-destructive-text focus:text-destructive-text"
+              Set default
+            </Button>
+          )}
+          {local ? null : (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 shrink-0 text-muted-foreground"
+                  aria-label={`Actions for ${name}`}
+                  disabled={disabled}
+                >
+                  <Icon name="MoreHorizontal" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                // Keep focus on the rename field instead of the menu button.
+                onCloseAutoFocus={(event) => event.preventDefault()}
               >
-                <Icon name="Trash2" /> Remove
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+                <DropdownMenuItem onSelect={() => setEditing(true)}>
+                  <Icon name="Edit" /> Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={onRemove}
+                  className="text-destructive-text focus:text-destructive-text"
+                >
+                  <Icon name="Trash2" /> Remove
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
       </div>
-      <div className="truncate text-xs text-subtle-foreground" title={detail}>
+      <div
+        className="break-words text-[0.875rem] text-subtle-foreground"
+        title={detail}
+      >
         {detail}
       </div>
       {status ? (
-        <div className="truncate text-xs text-warning-text" title={status}>
+        <div
+          role="status"
+          className="break-words text-[0.875rem] text-warning-text"
+        >
           {status}
         </div>
       ) : null}
-      <div className="mt-auto space-y-1.5 pt-4">
-        {!local ? (
-          <p className="text-xs text-foreground">
+      <div className="space-y-2 empty:hidden">
+        {!local && account.resetCredits ? (
+          <p className="text-[0.875rem] text-foreground">
             {account.resetCredits
               ? `${account.resetCredits.availableCount} bonus reset${account.resetCredits.availableCount === 1 ? "" : "s"}`
               : "Bonus resets unavailable"}
@@ -208,7 +252,7 @@ function AccountTile({
           return (
             <div
               key={window.label}
-              className="space-y-1 text-xs tabular-nums text-subtle-foreground"
+              className="space-y-1 text-[0.875rem] tabular-nums text-subtle-foreground"
             >
               <div className="flex items-center gap-2">
                 <span className="w-5">{windowLabel(window.label)}</span>
@@ -225,7 +269,7 @@ function AccountTile({
                     style={{ width: `${remaining}%` }}
                   />
                 </span>
-                <span className="w-14 text-right">
+                <span className="w-20 shrink-0 whitespace-nowrap text-right">
                   {Math.round(remaining)}% left
                 </span>
               </div>
@@ -247,18 +291,10 @@ function AccountTile({
           );
         })}
         {!local && account.windows.length === 0 ? (
-          <p className="text-xs text-subtle-foreground">Usage unavailable</p>
+          <p className="text-[0.875rem] text-subtle-foreground">
+            Usage unavailable
+          </p>
         ) : null}
-        {account.inUse ? null : (
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-1.5"
-            onClick={onUse}
-          >
-            Set default
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -390,18 +426,69 @@ function SignInRow({
   );
 }
 
-function AccountsSection({ provider }: { provider: Provider }) {
+export function AccountsList({
+  provider,
+  accounts,
+  disabled = false,
+  onConnect,
+  onUse,
+  onRename,
+  onRemove,
+}: {
+  provider: Provider;
+  accounts: AccountView[];
+  disabled?: boolean;
+  onConnect: () => void;
+  onUse: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <div className="divide-y divide-border">
+      {[...accounts]
+        .sort((a, b) => Number(a.needsSignIn) - Number(b.needsSignIn))
+        .map((account, index) =>
+          account.needsSignIn ? (
+            <TerminalTile
+              key={account.id}
+              account={account}
+              provider={provider}
+              disabled={disabled}
+              onSignIn={onConnect}
+            />
+          ) : (
+            <AccountTile
+              key={account.id}
+              account={account}
+              index={index}
+              disabled={disabled}
+              onUse={() => onUse(account.id)}
+              onRename={(name) => onRename(account.id, name)}
+              onRemove={() => onRemove(account.id)}
+            />
+          ),
+        )}
+    </div>
+  );
+}
+
+export function AccountsSection({ provider }: { provider: Provider }) {
   const rpc = useRpc<typeof accountsRpcContract>();
   const [accounts, setAccounts] = useState<AccountView[] | null>(null);
   const [adding, setAdding] = useState<"new" | "mac" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [, setMinute] = useState(0);
-  const load = useCallback(() => {
-    rpc
-      .call("accounts.list", { provider })
-      .then(setAccounts, (cause: unknown) => setError(errorText(cause)));
+  const load = useCallback(async () => {
+    try {
+      setAccounts(await rpc.call("accounts.list", { provider }));
+    } catch (cause) {
+      setError(errorText(cause));
+    }
   }, [provider, rpc]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
   useRealtime(ACCOUNTS_CHANGED, load);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -412,92 +499,80 @@ function AccountsSection({ provider }: { provider: Provider }) {
 
   const run = async (work: () => Promise<unknown>) => {
     setError(null);
+    setPending(true);
     try {
       await work();
     } catch (cause) {
       setError(errorText(cause));
     }
-    load();
+    await load();
+    setPending(false);
   };
 
   const count = accounts?.filter((account) => account.id !== LOCAL).length ?? 0;
   return (
-    <section className="space-y-2.5">
+    <section className="space-y-3">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-sm font-semibold text-foreground">Accounts</h2>
+        <h2 className="text-[1rem] font-semibold text-foreground">Accounts</h2>
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
-          disabled={adding !== null || count >= MAX_ACCOUNTS}
+          className="min-h-11 text-[0.875rem]"
+          disabled={
+            adding !== null ||
+            pending ||
+            accounts === null ||
+            count >= MAX_ACCOUNTS
+          }
           onClick={() => setAdding("new")}
         >
-          <Icon name="Plus" /> Add
+          <Icon name="Plus" /> Add account
         </Button>
       </div>
+      <p className="text-[1rem] text-muted-foreground">
+        Connect multiple accounts and choose the default.
+      </p>
       {provider === "codex" ? (
-        <label className="flex items-start gap-2 text-sm text-foreground">
-          <input
-            type="checkbox"
-            className="mt-0.5"
+        <div className="flex items-start justify-between gap-4 py-2 text-[1rem] text-foreground">
+          <div>
+            <p>Choose accounts automatically</p>
+            <p className="mt-1 text-[0.875rem] text-muted-foreground">
+              New agents use bonus resets expiring soonest, then the most
+              remaining allowance. Existing agents keep their account.
+            </p>
+          </div>
+          <Switch
+            aria-label="Choose accounts automatically"
             checked={accounts?.some((account) => account.automatic) ?? false}
-            disabled={accounts === null}
-            onChange={(event) =>
-              void run(() =>
-                rpc.call("codex.automatic", { enabled: event.target.checked }),
-              )
+            disabled={accounts === null || pending}
+            onCheckedChange={(enabled) =>
+              void run(() => rpc.call("codex.automatic", { enabled }))
             }
           />
-          <span>
-            Choose accounts automatically
-            <span className="mt-1 block text-xs text-subtle-foreground">
-              New agents first use accounts with bonus resets expiring soonest,
-              then the most remaining allowance. Existing agents keep their
-              account.
-            </span>
-          </span>
-        </label>
+        </div>
       ) : null}
       {accounts === null ? (
-        <p className="py-2.5 text-xs text-muted-foreground">Loading…</p>
+        <p role="status" className="py-2.5 text-[1rem] text-muted-foreground">
+          {error
+            ? "Accounts could not be loaded"
+            : "Checking connected accounts…"}
+        </p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
-          {[...accounts]
-            .sort((a, b) => Number(a.needsSignIn) - Number(b.needsSignIn))
-            .map((account, index) =>
-              account.needsSignIn ? (
-                <TerminalTile
-                  key={account.id}
-                  account={account}
-                  onSignIn={() => setAdding("mac")}
-                />
-              ) : (
-                <AccountTile
-                  key={account.id}
-                  account={account}
-                  index={index}
-                  onUse={() =>
-                    void run(() =>
-                      rpc.call("accounts.use", { provider, id: account.id }),
-                    )
-                  }
-                  onRename={(name) =>
-                    void run(() =>
-                      rpc.call("accounts.rename", {
-                        provider,
-                        id: account.id,
-                        name,
-                      }),
-                    )
-                  }
-                  onRemove={() =>
-                    void run(() =>
-                      rpc.call("accounts.remove", { provider, id: account.id }),
-                    )
-                  }
-                />
-              ),
-            )}
-        </div>
+        <AccountsList
+          provider={provider}
+          accounts={accounts}
+          disabled={pending || adding !== null}
+          onConnect={() => setAdding("mac")}
+          onUse={(id) =>
+            void run(() => rpc.call("accounts.use", { provider, id }))
+          }
+          onRename={(id, name) =>
+            void run(() => rpc.call("accounts.rename", { provider, id, name }))
+          }
+          onRemove={(id) =>
+            void run(() => rpc.call("accounts.remove", { provider, id }))
+          }
+        />
       )}
       {adding ? (
         <div className="rounded-lg border border-dashed border-border px-3.5">
@@ -512,12 +587,30 @@ function AccountsSection({ provider }: { provider: Provider }) {
           />
         </div>
       ) : null}
-      <p className="text-xs text-subtle-foreground">
+      <p className="text-[0.875rem] text-subtle-foreground">
         {provider === "codex"
-          ? "Set default chooses the starting account and turns automatic allocation off for new agents. Local Codex chats can switch to another connected Codex account if their quota runs out. The global default stays unchanged."
-          : "All Local and Cloud threads use the account in use."}
+          ? "Choosing a default turns automatic selection off. If a Local Codex chat reaches its provider limit, it can switch accounts without changing your default."
+          : "Local chats use your default account. Cloud uses it once it is connected for Cloud."}
       </p>
-      {error ? <p className="text-xs text-destructive-text">{error}</p> : null}
+      {error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 text-[1rem] text-destructive-text"
+        >
+          <span>{error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              setError(null);
+              load();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

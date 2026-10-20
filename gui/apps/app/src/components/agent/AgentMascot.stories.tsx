@@ -48,7 +48,7 @@ export function Actions() {
         </p>
       </header>
       <section
-        className="flex min-h-40 flex-wrap items-center gap-8 rounded-xl bg-card p-6"
+        className="flex min-h-20 flex-wrap items-center gap-4 rounded-xl bg-card p-4"
         aria-label="Selected activity"
       >
         <div className="flex gap-3">
@@ -58,11 +58,11 @@ export function Actions() {
               color={color}
               action={selected.action}
               animate={active}
-              size="clamp(40px, 11vw, 68px)"
+              size="clamp(20px, 5.5vw, 34px)"
             />
           ))}
         </div>
-        <p role="status" className="text-lg font-medium">
+        <p role="status" className="text-[1rem] font-medium">
           {selected.label}
         </p>
       </section>
@@ -94,11 +94,11 @@ export function Actions() {
             identity="preview-thread"
           />
         ) : (
-          <p className="flex items-center gap-2 text-sm">
+          <p className="flex items-center gap-2 text-[1rem]">
             <AgentMascot
               identity="preview-thread"
               action={selected.action}
-              size={56}
+              size={28}
             />
             {selected.label}
           </p>
@@ -113,7 +113,7 @@ export function Actions() {
       </section>
       <section className="space-y-4" aria-label="All activity poses">
         <h2 className="text-lg font-semibold">All activity poses</h2>
-        <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           {ACTIVITIES.map((activity) => (
             <div
               key={activity.action}
@@ -124,9 +124,9 @@ export function Actions() {
                 animate={
                   !["paused", "error", "success"].includes(activity.action)
                 }
-                size={56}
+                size={28}
               />
-              <span className="text-base">{activity.label}</span>
+              <span className="text-[1rem]">{activity.label}</span>
             </div>
           ))}
         </div>
@@ -194,14 +194,14 @@ export function TransferNotices() {
         })}
       />
       <TimelineStatusIndicator
-        className="text-base"
+        className="text-[1rem]"
         label={
           <span className="flex items-center gap-3">
             <AgentMascot
               identity="preview-thread"
               action="waiting"
               animate
-              size={44}
+              size={22}
             />
             <span className="min-w-0 break-words">
               Waiting for your computer to reconnect

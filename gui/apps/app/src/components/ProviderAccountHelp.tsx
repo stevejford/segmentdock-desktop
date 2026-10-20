@@ -2,19 +2,22 @@ import { useId, useState, type ReactNode } from "react";
 import { PersistentResponsiveDrawerShell } from "@cloudroom/shared-ui/responsive-overlay";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 import { appToast } from "@/components/ui/app-toast";
+import { Button } from "@cloudroom/shared-ui/button";
 
 export const PROVIDER_ACCOUNT_PAGES: Record<
   string,
-  { name: string; signup: string; upgrade?: string }
+  { name: string; signup: string; upgrade?: string; multipleAccounts?: boolean }
 > = {
   codex: {
     name: "ChatGPT",
+    multipleAccounts: true,
     signup: "https://chatgpt.com/auth/login",
     upgrade:
       "https://chatgpt.com/?default_tab=personal&highlight_plan=plus#pricing",
   },
   "claude-code": {
     name: "Claude",
+    multipleAccounts: true,
     signup: "https://claude.ai/login",
     upgrade: "https://claude.ai/upgrade",
   },
@@ -52,16 +55,18 @@ export function ProviderAccountHelp({
   };
   return (
     <>
-      <button
+      <Button
         type="button"
-        className="min-h-11 text-base underline underline-offset-4"
+        variant="ghost"
+        size="sm"
+        className="h-8 px-0 text-inherit font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
         onClick={() => {
           setOpened(false);
           setOpen(true);
         }}
       >
-        Need an account?
-      </button>
+        Account help
+      </Button>
       <PersistentResponsiveDrawerShell
         open={open}
         onOpenChange={setOpen}
@@ -141,7 +146,16 @@ export function ProviderAccountHelp({
             Close
           </button>
         </div>
-        {opened && destination && <a className="mt-4 inline-flex min-h-11 items-center text-base underline underline-offset-4" href={destination} target="_blank" rel="noopener noreferrer">Browser didn’t open? Open account page</a>}
+        {opened && destination && (
+          <a
+            className="mt-4 inline-flex min-h-11 items-center text-base underline underline-offset-4"
+            href={destination}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Browser didn’t open? Open account page
+          </a>
+        )}
       </PersistentResponsiveDrawerShell>
     </>
   );

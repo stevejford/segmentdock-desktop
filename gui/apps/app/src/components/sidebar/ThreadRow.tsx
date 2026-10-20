@@ -723,7 +723,7 @@ function ThreadRowComponent({
       }
       className={cn(
         "pointer-events-none size-[18px] shrink-0",
-        showCloudIcon ? "text-primary" : "text-muted-foreground",
+        showCloudIcon ? "text-primary" : "text-blue-400",
       )}
     />
   );

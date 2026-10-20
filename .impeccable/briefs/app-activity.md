@@ -64,3 +64,17 @@ Final full-logo metrics: desktop icon36px/wordmark22px/full width194.7px;390px a
 The project-copy error character must have no orange warning backdrop. Transfer connectors and progress bars use the existing neutral foreground color, white on the dark theme. The latest user correction makes completed steps a plain green checkmark, without the white circle or black tick. Primary actions in mascot notices use a solid neutral white fill with dark text, including retry, billing/storage and CLI installation. Keep secondary actions outlined. Preserve the character palette, general app orange action color outside mascot notices, wording, controls and transfer behavior.
 
 The quality pass inspects all 15 activity actions in all four character colors, including active playback and static terminal states. The action gallery and transfer notices are checked at 1280, 873, 390 and 320px for wrapping, readable labels, clipped artwork and stray backgrounds. Current screenshots and DOM/CSS readbacks live in `../review/activity-quality/`; these establish component appearance and playback, not new model runs or physical phone testing.
+
+## Latest user correction: compact activity indicators
+
+The user rejected the enlarged icons. Halve every activity mascot: ordinary rows, notices and the component default use22px; the main working indicator and gallery poses use28px. The four-color gallery scales from20px on narrow screens to34px on desktop. Keep activity labels at16px, matching the Project notice label, and reduce the working row height to28px. Preserve the logo, touch targets, white notice buttons, green completed checks and animation behavior. Local laptop icons in every sidebar thread row use the existing blue400 palette color; Cloud icons retain orange.
+
+## Latest logo placement correction
+
+The full SegmentDock logo belongs at the top centre of the main content area. Move its reserved desktop row before the page header and remove its footer instance. Keep the existing compact header, native menu, sidebar and history controls. Preserve the full logo sizes, update actions and composer space; no bottom logo or Dev label.
+
+## Provider accounts correction
+
+Keep complete provider names and versions on their own line. Put account/settings navigation below. The account-help action matches adjacent controls and disappears for a verified connected provider. Use the available settings width to stack the connection columns on narrower layouts. Preserve provider order, default selection, installation, login, Cloud connection, auto-update and version actions.
+
+Account settings use compact rows with visible defaults, multiple accounts, allowance, bonus-reset data when available, rename/remove and Codex automatic allocation. Keep Local logins distinct from managed accounts. A remembered email alone never establishes a live connection; local rows use canonical provider health and show Connect when sign-in is missing. Unknown health remains unknown. Account mutations refresh their readback, and provider overview refreshes after account signals and on entry. No automatic sign-in, account switch, removal or model request is used for visual QA.

@@ -47,7 +47,7 @@ export function AgentMascot({
   animate = false,
   className,
   color,
-  size = 44,
+  size = 22,
 }: {
   identity?: string;
   action?: AgentAction;

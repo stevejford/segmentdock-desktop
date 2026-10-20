@@ -11,7 +11,7 @@ export function CloudUsageLimitNotice({ threadId }: { threadId: string }) {
       className="space-y-3 p-4 text-sm"
     >
       <p className="flex items-center gap-3 font-medium">
-        <AgentMascot identity={threadId} action="paused" size={44} />
+        <AgentMascot identity={threadId} action="paused" size={22} />
         You hit your plan's cloud limit.
       </p>
       <p className="text-muted-foreground">
@@ -38,7 +38,7 @@ export function CloudDiskFullNotice({ threadId }: { threadId: string }) {
       className="space-y-3 p-4 text-sm"
     >
       <p className="flex items-center gap-3 font-medium">
-        <AgentMascot identity={threadId} action="paused" size={44} />
+        <AgentMascot identity={threadId} action="paused" size={22} />
         This cloud sandbox is out of disk space.
       </p>
       <p className="text-muted-foreground">
