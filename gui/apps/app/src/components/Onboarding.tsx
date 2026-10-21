@@ -19,6 +19,7 @@ import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
 import { cloudCanRunHarness, useCloudroomAccount, useCloudroomSignIn, useImportBb, useMacAgents, useNativeSessions, useProjectSuggestions, useSetCopyLogins, useSetMacAccess } from "@/hooks/queries/cloudroom-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
+import { useBrowserDimmingModal } from "@/hooks/useBrowserDimmingModal";
 import { usePathPickerHost } from "@/hooks/useLocalPathPicker";
 import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import { usePromptBoxProviderPreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
@@ -86,6 +87,7 @@ export function useSetupProgress() {
 export function useSetupVisibility(eligible: boolean) {
   const [active, setActive] = useState(eligible);
   useEffect(() => { if (eligible) setActive(true); }, [eligible]);
+  useBrowserDimmingModal(eligible || active);
   return { visible: eligible || active, close: () => setActive(false) };
 }
 

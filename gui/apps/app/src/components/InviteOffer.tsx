@@ -7,6 +7,7 @@ import { cn } from "@cloudroom/shared-ui/lib/utils";
 import { BbLogo } from "@/components/ui/bb-logo";
 import { InviteFriendsArt } from "@/components/ui/invite-friends-art";
 import { useCloudroomAccount } from "@/hooks/queries/cloudroom-queries";
+import { useBrowserDimmingModal } from "@/hooks/useBrowserDimmingModal";
 import { fetchWithAppSurface } from "@/lib/app-surface";
 import { MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
 import { booleanLocalStorage, createJsonLocalStorage } from "@/lib/browser-storage";
@@ -127,6 +128,7 @@ const ROOT: CSSProperties = {
 };
 
 function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: number; finish: () => void }) {
+  useBrowserDimmingModal(true);
   const [step, setStep] = useState(startStep);
   const [sent, setSent] = useAtom(sentAtom);
   // The ticket the member clicked in the stub rail, or NEW for a ticket not made yet. Null shows the next one to send.
