@@ -8,7 +8,7 @@ p{margin:0 0 20px;color:#b5b5b5;font-size:15px}
 form{display:flex;flex-direction:column;gap:12px}
 input{width:100%;height:56px;padding:0 16px;color:#fafafa;background:#1e1e1e;border:1px solid var(--accent);font:inherit;font-size:20px;letter-spacing:3px;text-transform:uppercase}
 button,.button{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:0;background:var(--accent);color:#0a0a0a;font:700 15px Arial,Helvetica,sans-serif;text-decoration:none;cursor:pointer}
-.error{color:#ff8a80}.note{font-size:13px;color:#8a8a8a;margin:20px 0 0}
+.reconnect{margin-top:16px;background:#fafafa;color:#141414}.error{color:#ff8a80}.note{font-size:16px;color:#b5b5b5;margin:20px 0 0}
 `;
 
 function escapeHtml(value: string): string {
@@ -58,13 +58,14 @@ function ago(at: number): string {
 
 export const OFFLINE_HEADER = "x-cloudroom-offline";
 
-export function offlinePage(lastSeenAt: number | null): Response {
-  const lastSeen = lastSeenAt === null ? "" : ` It was last online ${ago(lastSeenAt)}.`;
+export function offlinePage(lastSeenAt: number | null, pairingUrl: string): Response {
+  const lastSeen = lastSeenAt === null ? "" : ` This connection was last active ${ago(lastSeenAt)}.`;
   const response = page(
-    `<h1>Your computer is offline</h1>
-     <p>Open SegmentDock on your computer and keep it awake.${escapeHtml(lastSeen)}</p>
-     <p class="note">This page retries by itself.</p>
-     <button type="button" onclick="location.reload()">Retry now</button>`,
+    `<h1>Can’t reach your computer</h1>
+     <p>Your saved connection may be out of date, or SegmentDock may be closed.${escapeHtml(lastSeen)}</p>
+     <button type="button" onclick="location.reload()">Try again</button>
+     <p class="note">Already running SegmentDock? Get a new phone connection code from the desktop app.</p>
+     <a class="button reconnect" href="${escapeHtml(pairingUrl)}">Reconnect to a computer</a>`,
     503,
     10,
   );

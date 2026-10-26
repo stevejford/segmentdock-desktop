@@ -368,7 +368,13 @@ describe("Cloudroom Connect relay", () => {
     });
     expect(page.status).toBe(503);
     expect(page.headers.get(OFFLINE_HEADER)).toBe("1");
-    expect(await page.text()).toContain("Your computer is offline");
+    const html = await page.text();
+    expect(html).toContain("Can’t reach your computer");
+    expect(html).toContain(`href="https://${BASE}/pair"`);
+    expect(html).toContain("Reconnect to a computer");
+    const reconnect = await fetchRelay(`https://${BASE}/pair`, { headers: HTML });
+    expect(reconnect.status).toBe(200);
+    expect(await reconnect.text()).toContain('action="/pair"');
   });
 });
 

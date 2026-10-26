@@ -36,6 +36,7 @@ it("waits for a typing pause, stays open while typing, and does not focus a butt
 
   await wait(12_000);
   const dialog = screen.getByRole("dialog");
+  expect(screen.getByRole("button", { name: "Back to workspace" })).toBeDefined();
   expect(document.activeElement).toBe(dialog);
   expect(screen.getByTestId("native-browser").textContent).toBe("hidden");
 
@@ -47,7 +48,7 @@ it("waits for a typing pause, stays open while typing, and does not focus a butt
   fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
   fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
   expect(screen.getByTestId("native-browser").textContent).toBe("hidden");
-  fireEvent.click(screen.getByRole("button", { name: "Later" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByTestId("native-browser").textContent).toBe("visible");
 });

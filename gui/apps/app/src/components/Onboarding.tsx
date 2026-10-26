@@ -86,9 +86,11 @@ export function useSetupProgress() {
 
 export function useSetupVisibility(eligible: boolean) {
   const [active, setActive] = useState(eligible);
-  useEffect(() => { if (eligible) setActive(true); }, [eligible]);
-  useBrowserDimmingModal(eligible || active);
-  return { visible: eligible || active, close: () => setActive(false) };
+  const [closed, setClosed] = useState(false);
+  useEffect(() => { if (eligible) { setActive(true); setClosed(false); } }, [eligible]);
+  const visible = !closed && (eligible || active);
+  useBrowserDimmingModal(visible);
+  return { visible, close: () => { setClosed(true); setActive(false); } };
 }
 
 export function Onboarding() {
@@ -97,12 +99,12 @@ export function Onboarding() {
   const projects = useSidebarNavigation().data?.projects;
   const account = useCloudroomAccount();
   const locked = account.isSuccess && !account.data.account;
-  const visibility = useSetupVisibility(locked || open || (!dismissed && projects !== undefined && projects.length === 0));
+  const visibility = useSetupVisibility(open || (!dismissed && (locked || (projects !== undefined && projects.length === 0))));
   if (!visibility.visible) return null;
-  return <Setup locked={locked} close={() => { visibility.close(); setDismissed(true); setOpen(false); }} />;
+  return <Setup close={() => { visibility.close(); setDismissed(true); setOpen(false); }} />;
 }
 
-function Setup({ locked, close }: { locked: boolean; close: () => void }) {
+function Setup({ close }: { close: () => void }) {
   const progress = useSetupProgress();
   const { done, account } = progress;
   const [choices, setChoices] = useState({ macAccess: true, copyLogins: true });
@@ -165,7 +167,12 @@ function Setup({ locked, close }: { locked: boolean; close: () => void }) {
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Set up SegmentDock" style={PALETTE} className="fixed inset-0 z-50 flex flex-col bg-(--ob-bg) text-(--ob-ink) duration-300 animate-in fade-in-0">
-      <div className={cn("h-10 shrink-0 border-b border-(--ob-line) bg-(--ob-rail)", MACOS_WINDOW_DRAG_CLASS)} />
+      <div className={cn("flex h-14 shrink-0 items-center justify-start border-b border-(--ob-line) bg-(--ob-rail) px-6", MACOS_WINDOW_DRAG_CLASS)}>
+        <button type="button" onClick={() => { track(STEP_IDS[step] ?? "project", "closed"); close(); }} className={cn("flex min-h-11 items-center gap-2 px-3 text-sm font-medium text-(--ob-ink) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2", MACOS_APP_REGION_NO_DRAG_CLASS)}>
+          Back to workspace
+          <Icon name="X" className="size-4" aria-hidden />
+        </button>
+      </div>
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-[300px] shrink-0 flex-col border-r border-(--ob-line) bg-(--ob-rail) px-[22px] pt-7 pb-6">
           <div className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
@@ -214,12 +221,6 @@ function Setup({ locked, close }: { locked: boolean; close: () => void }) {
           <p className="mt-auto px-3 text-[12.5px] text-(--ob-muted)">Reopen setup anytime from the account button in the sidebar.</p>
         </aside>
         <main className="relative flex min-w-0 flex-1 overflow-y-auto px-[110px] py-10">
-          {!locked && (
-            <button type="button" onClick={() => { track(STEP_IDS[step] ?? "project", "closed"); leave(); }} className={cn("absolute top-5 right-6 flex items-center gap-1.5 text-[13px] text-(--ob-muted) hover:text-(--ob-ink)", MACOS_APP_REGION_NO_DRAG_CLASS)}>
-              Skip setup
-              <Icon name="X" className="size-3" aria-hidden />
-            </button>
-          )}
           <div key={step} className={cn("my-auto w-full duration-300 animate-in fade-in-0 slide-in-from-bottom-1", step === 3 ? "max-w-[860px]" : "max-w-[600px]")}>
             {step === 1 && stamped ? <TickStamp key={`${claude}-${codex}`} /> : <BbLogo className="mb-6 size-[72px] -rotate-[5deg]" />}
             <p className="font-serif text-base text-(--ob-muted) italic">Step {step + 1} of 4</p>

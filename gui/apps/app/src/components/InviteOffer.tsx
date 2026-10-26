@@ -9,7 +9,7 @@ import { InviteFriendsArt } from "@/components/ui/invite-friends-art";
 import { useCloudroomAccount } from "@/hooks/queries/cloudroom-queries";
 import { useBrowserDimmingModal } from "@/hooks/useBrowserDimmingModal";
 import { fetchWithAppSurface } from "@/lib/app-surface";
-import { MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
+import { MACOS_APP_REGION_NO_DRAG_CLASS, MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
 import { booleanLocalStorage, createJsonLocalStorage } from "@/lib/browser-storage";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 
@@ -250,10 +250,11 @@ function InviteTickets({ data, startStep, finish }: { data: Invites; startStep: 
   const current = steps[step]!;
 
   return (
-    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Invite friends" style={ROOT}
+    <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Invite friends" style={ROOT} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(); } }}
       className="fixed inset-0 z-50 overflow-hidden text-[#f3ecdb] max-md:h-(--bb-shell-height) max-md:overflow-y-auto outline-none duration-300 animate-in fade-in-0">
       <div className={cn("absolute inset-x-0 top-0 h-10", MACOS_WINDOW_DRAG_CLASS)} />
-      <div className="absolute top-[13px] left-1/2 max-md:top-[calc(env(safe-area-inset-top)+10px)] flex -translate-x-1/2 gap-1.5">
+      <button type="button" onClick={finish} className={cn("absolute top-2 left-4 z-10 min-h-11 px-3 text-sm font-medium text-[#f3ecdb] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 max-md:top-[calc(env(safe-area-inset-top)+4px)]", MACOS_APP_REGION_NO_DRAG_CLASS)}>Back to workspace</button>
+      <div className="absolute top-[13px] left-1/2 max-md:top-[calc(env(safe-area-inset-top)+56px)] flex -translate-x-1/2 gap-1.5">
         {steps.map((_, index) => <span key={index} className={cn("h-[3px] w-11", index <= step ? "bg-[#f6821f]" : "bg-[#2c2a24]")} />)}
       </div>
       <div className="flex h-full items-center max-md:h-auto max-md:min-h-full max-md:flex-col max-md:justify-center max-md:pt-[calc(env(safe-area-inset-top)+32px)] max-md:pb-[calc(env(safe-area-inset-bottom)+28px)]">

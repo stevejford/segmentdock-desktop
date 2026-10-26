@@ -377,7 +377,7 @@ async function visitor(
     response.headers.get(TUNNEL_OFFLINE_HEADER) === "1" &&
     wantsHtml(request)
   ) {
-    return offlinePage(server.lastSeenAt);
+    return offlinePage(server.lastSeenAt, `https://${env.BASE_DOMAIN}/pair`);
   }
   return response;
 }
