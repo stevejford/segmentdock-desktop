@@ -240,7 +240,7 @@ export interface CloudroomArea {
   logout(): Promise<void>;
   threadWorkspace(threadId: string, signal?: AbortSignal): Promise<CloudroomThreadWorkspace | null>;
   /** A Cloud thread's model and current effort, or null when it has no cloud session. */
-  threadStatus(threadId: string, signal?: AbortSignal): Promise<{ model: string; reasoning: string; quotaRecovery?: CloudQuotaRecovery | null } | null>;
+  threadStatus(threadId: string, signal?: AbortSignal): Promise<{ model: string; reasoning: string; quotaRecovery?: CloudQuotaRecovery | null; cloudAccessIssue?: "setup" | "usage" | "capacity" | "recovery" | "unavailable" | null } | null>;
   retryStart(threadId: string): Promise<void>;
   /** Copies a Cloud thread's project into its folder again after the copy failed. */
   retryCopy(threadId: string): Promise<void>;

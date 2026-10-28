@@ -2137,7 +2137,7 @@ export function ThreadDetailPromptArea({
   const cloudOffline = cloudFetchFailed || (typeof navigator !== "undefined" && !navigator.onLine);
   const cloudError = retryCloudStart.error?.message ?? (cloudFetchFailed ? undefined : cloudState.error?.message) ?? cloudState.data?.error;
   const cloudReconnecting = !cloudError && (cloudOffline || cloudState.data?.reconnecting);
-  const cloudLimitNotice = isCloud && !shouldHideComposer ? cloudState.data?.usageLimit ? <CloudUsageLimitNotice threadId={thread.id} /> : cloudState.data?.diskFull ? <CloudDiskFullNotice threadId={thread.id} /> : null : null;
+  const cloudLimitNotice = isCloud && !shouldHideComposer ? cloudState.data?.usageLimit ? <CloudUsageLimitNotice threadId={thread.id} issue={cloudState.data.cloudAccessIssue ?? "unavailable"} /> : cloudState.data?.diskFull ? <CloudDiskFullNotice threadId={thread.id} /> : null : null;
   const cloudFixPrompt = cloudError || cloudState.data?.failedStart ? cloudThreadFixPrompt(thread.id, thread.providerId, cloudError) : null;
   const cloudStatusKey = `${thread.id}|${cloudState.data?.failedStart ? "failed" : ""}|${cloudError ?? ""}`;
   const cloudStatusDismissed = dismissedCloudStatus === cloudStatusKey;

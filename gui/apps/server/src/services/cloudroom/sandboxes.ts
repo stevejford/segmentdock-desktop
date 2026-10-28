@@ -50,6 +50,19 @@ export type SandboxLogin = "claude" | "codex" | "pi" | "github" | "cursor" | "op
 export type SandboxProject = { id: string; repository: string | null; folder: string };
 const RECHECK_MS = 60_000;
 export type CloudQueue = { position: number; total: number; regionBlocked: boolean };
+export type CloudAccessIssue = "setup" | "usage" | "capacity" | "recovery" | "unavailable";
+
+export function cloudAccessIssueFromUsage(value: unknown): CloudAccessIssue {
+  const result = z.object({ reason: z.string().nullable().optional(), quotaExempt: z.boolean().optional(), remainingUsd: z.number().nullable().optional(), agents: z.number().optional(), agents_limit: z.number().optional(), cpu_hours: z.number().nullable().optional(), cpu_hours_limit: z.number().optional() }).safeParse(value);
+  if (!result.success) return "unavailable";
+  const usage = result.data;
+  if (usage.reason?.includes("no approved cloud allocation") || usage.reason?.includes("allocation has expired") || usage.reason?.includes("allocation has not started")) return "setup";
+  if (usage.reason) return "recovery";
+  if (usage.quotaExempt !== true && (usage.remainingUsd !== undefined && usage.remainingUsd !== null && usage.remainingUsd <= 0 || usage.cpu_hours !== undefined && usage.cpu_hours !== null && usage.cpu_hours_limit !== undefined && usage.cpu_hours >= usage.cpu_hours_limit)) return "usage";
+  if (usage.agents !== undefined && usage.agents_limit !== undefined && usage.agents >= usage.agents_limit) return "capacity";
+  return "unavailable";
+}
+
 /** A Free account's 30-day usage, for the sidebar upgrade card. */
 export type PlanUsage = { agents: number; agentsLimit: number; cpuHours: number | null; cpuHoursLimit: number };
 const USAGE_LIMIT = "cloud_usage_limit";
@@ -382,7 +395,7 @@ export class SandboxDirectory {
       const message = typeof value.error === "string" ? value.error : `The website returned HTTP ${response.status}.`;
       if (response.status === 409 && /busy/i.test(message)) throw new CloudroomConnectionError(message);
       const code = typeof value.code === "string" ? value.code : null;
-      if (code === USAGE_LIMIT) this.limit = { on: true, at: Date.now() };
+      if (code === USAGE_LIMIT) { this.limit = { on: true, at: Date.now() }; this.accessIssue = "usage"; }
       // Refused for the cloud queue or the region: ask again soon, so the composer shows the right card.
       if (code === CLOUD_QUEUE || code === CLOUD_REGION) this.mode = null;
       throw new CloudroomError(message, response.status >= 500 ? null : response.status, code);
@@ -392,6 +405,9 @@ export class SandboxDirectory {
 
   private limit: { on: boolean; at: number } | null = null;
   private checkingLimit = false;
+  private accessIssue: CloudAccessIssue | null = null;
+  private accessGeneration = 0;
+  cloudAccessIssue(): CloudAccessIssue | null { return this.limit?.on ? this.accessIssue ?? "unavailable" : null; }
   usageLimited(): boolean {
     if (!this.checkingLimit && (!this.limit || Date.now() - this.limit.at > RECHECK_MS)) {
       this.checkingLimit = true;
@@ -541,11 +557,22 @@ export class SandboxDirectory {
   }
 
   private async checkMode(): Promise<boolean> {
+    const generation = this.accessGeneration;
     const value = z.object({
       sandboxes: z.boolean(), limited: z.boolean().default(false), small_disk: z.boolean().default(false),
       queue: z.object({ position: z.number(), total: z.number() }).nullable().default(null), region_blocked: z.boolean().default(false),
       plan: z.string().nullable().default(null),
     }).parse(await this.call({ action: "mode" }));
+    let accessIssue: CloudAccessIssue | null = null;
+    if (value.limited) {
+      try {
+        const account = await this.account();
+        accessIssue = account ? cloudAccessIssueFromUsage(await this.call({ action: "usage" }, "sandboxes", { account, signal: AbortSignal.timeout(10_000) })) : "unavailable";
+      }
+      catch { accessIssue = "unavailable"; }
+    }
+    if (generation !== this.accessGeneration) return this.mode?.on ?? true;
+    this.accessIssue = accessIssue;
     this.plan = value.plan;
     this.mode = { on: value.sandboxes, at: Date.now() };
     this.limit = { on: value.limited, at: Date.now() };
@@ -613,6 +640,7 @@ export class SandboxDirectory {
 
   /** Forgets what was learned under the last account: sandbox tokens, uploaded logins and config, and its settings. */
   reset(): void {
+    this.accessGeneration++;
     this.views.clear();
     this.awake = new Map();
     this.quotaRecoveries.clear();
@@ -623,6 +651,7 @@ export class SandboxDirectory {
     this.uploaded.clear();
     this.mode = null;
     this.limit = null;
+    this.accessIssue = null;
     this.plan = null;
     this.usage = null;
     this.capped.clear();

@@ -144,7 +144,7 @@ export function Actions() {
             Cloud
           </span>
         </div>
-        <CloudUsageLimitNotice threadId="preview-thread" />
+        <CloudUsageLimitNotice threadId="preview-thread" issue="usage" />
       </section>
     </main>
   );
@@ -209,6 +209,17 @@ export function TransferNotices() {
           </span>
         }
       />
+    </main>
+  );
+}
+
+export function CloudAccess() {
+  return (
+    <main className="mx-auto max-w-3xl space-y-5 p-6">
+      <h1 className="text-2xl font-semibold">Cloud access</h1>
+      {(["setup", "usage", "capacity", "recovery", "unavailable"] as const).map((issue) => (
+        <CloudUsageLimitNotice key={issue} threadId={`preview-${issue}`} issue={issue} />
+      ))}
     </main>
   );
 }

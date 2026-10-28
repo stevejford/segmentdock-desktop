@@ -4,15 +4,24 @@ import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { AgentMascot } from "@/components/agent/AgentMascot";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
 
-export function CloudUsageLimitNotice({ threadId }: { threadId: string }) {
+const CLOUD_ACCESS_NOTICES = {
+  usage: { title: "You hit your plan’s cloud usage limit.", action: "Top up your usage", path: "/billing" },
+  setup: { title: "Cloud access isn’t enabled for this account.", action: "View cloud access", path: "/billing" },
+  capacity: { title: "Your available cloud sessions are in use.", action: "Manage cloud sessions", path: "/agents" },
+  recovery: { title: "A cloud session needs attention.", action: "Open cloud dashboard", path: "/agents" },
+  unavailable: { title: "Cloud access couldn’t be verified.", action: "Check cloud connection", path: "/agents" },
+};
+
+export function CloudUsageLimitNotice({ threadId, issue = "unavailable" }: { threadId: string; issue?: keyof typeof CLOUD_ACCESS_NOTICES }) {
+  const notice = CLOUD_ACCESS_NOTICES[issue];
   return (
     <PromptStackCard
-      ariaLabel="Cloud usage limit"
+      ariaLabel="Cloud access"
       className="space-y-3 p-4 text-sm"
     >
       <p className="flex items-center gap-3 font-medium">
         <AgentMascot identity={threadId} action="paused" size={22} />
-        You hit your plan's cloud limit.
+        {notice.title}
       </p>
       <p className="text-muted-foreground">
         Your messages are saved, and Local threads still work.
@@ -22,10 +31,10 @@ export function CloudUsageLimitNotice({ threadId }: { threadId: string }) {
         variant="neutral"
         className="min-h-11 text-[1rem]"
         onClick={() =>
-          openUrlInExternalBrowser("https://segmentdock.com/billing")
+          openUrlInExternalBrowser("https://segmentdock.com" + notice.path)
         }
       >
-        Top up your usage <Icon name="ArrowRight" aria-hidden />
+        {notice.action} <Icon name="ArrowRight" aria-hidden />
       </Button>
     </PromptStackCard>
   );
