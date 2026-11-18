@@ -332,6 +332,11 @@ function refused(error: unknown, targeted: boolean): boolean {
   return !(error instanceof ApiError && error.status >= 500);
 }
 
+function staleSandboxAddress(error: unknown): boolean {
+  return error instanceof CloudroomError && error.code === null && error.status !== null && [401, 404, 410].includes(error.status);
+}
+const STALE_REWAKES = 3;
+
 const retiredVmMessage = "This thread ran on the old shared cloud VM, which was shut down on October 2. Start a new Cloud thread to keep going.";
 
 type ConnectionPhase = "delivery" | "stream" | "replay";
@@ -384,6 +389,7 @@ class CloudroomService {
   private readonly connectionIssues = new Map<string, Partial<Record<ConnectionPhase, ConnectionIssue>>>();
   private readonly diskFull = new Set<string>();
   private readonly deliveries = new Map<string, Promise<void>>();
+  private readonly rewoken = new Map<string, number>();
   private readonly startupStops = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
@@ -667,6 +673,7 @@ class CloudroomService {
       if (connection?.projectId && !getProject(this.deps.db, connection.projectId)) throw new ApiError(404, "project_not_found", "Project not found");
       const existing = await this.savedConnection();
       const previousAccount = existing?.account && existing.account.id !== account?.id ? existing.account.id : null;
+      const sandboxChanged = existing?.account?.id !== account?.id || (existing?.websiteUrl ?? HOSTED_WEBSITE) !== (websiteUrl ?? HOSTED_WEBSITE) || existing?.sandboxToken !== sandboxToken;
       const savedBindings = bindings(this.deps.db).filter((saved) => !sandboxThread(saved.coreUrl) && (saved.accountId ? saved.accountId === account?.id : !previousAccount));
       if (connection && savedBindings.some((saved) => saved.coreUrl !== connection.url)) throw new ApiError(409, "cloudroom_connection_in_use", "Existing cloud threads belong to another core. Use a separate app profile; history has not been changed.");
       if (connection && savedBindings.length && existing?.projectId && connection.projectId && existing.projectId !== connection.projectId) throw new ApiError(409, "cloudroom_project_in_use", "Existing legacy cloud threads keep their current project binding.");
@@ -679,14 +686,15 @@ class CloudroomService {
       this.stop();
       if (previousAccount) {
         stampBindings(this.deps.db, previousAccount);
-        this.sandboxes.reset();
       }
+      if (sandboxChanged) this.sandboxes.reset();
       await this.saveConnection({
         ...(connection ?? {}), ...(account ? { account: accountSchema.parse(account) } : {}),
         ...(websiteUrl ? { websiteUrl: websiteSchema.parse(websiteUrl) } : {}),
         ...(sandboxToken ? { sandboxToken } : {}),
         ...(account && existing?.account?.id === account.id && existing.url === connection?.url ? { onboarding: existing.onboarding } : {}),
       });
+      if (sandboxChanged) this.sandboxes.reset();
       if (signal?.aborted) {
         if (existing) await this.saveConnection(existing); else await rm(this.path, { force: true });
         if (existing?.token || existing?.sandboxToken) this.start();
@@ -1431,14 +1439,15 @@ class CloudroomService {
       : this.currentReasoning(thread.id, saved));
     const live = () => this.liveCapabilities(saved);
     const starting = !saved.sessionId && ["pending", "starting"].includes(thread.status);
-    const fast = starting || (saved.sessionId && !saved.queuePaused && ["idle", "error", "active"].includes(thread.status));
-    const known = fast ? sandboxThread(saved.coreUrl) ? await this.savedCapabilities() : this.lastCapabilities : null;
+    const fast = starting || (saved.sessionId && ["idle", "error", "active"].includes(thread.status));
+    const known = fast ? sandboxThread(saved.coreUrl) ? await this.savedCapabilities(false) : this.lastCapabilities : null;
     const validated = steer || previous ? null : reasoning;
+    let capabilities = known ?? await live();
     let parsed: ReturnType<typeof promptPayload>;
-    try { parsed = followUpPayload(thread.providerId, saved, payload, validated, known ?? await live()); }
+    try { parsed = followUpPayload(thread.providerId, saved, payload, validated, capabilities); }
     catch (error) {
       if (!known || !(error instanceof ApiError)) throw error;
-      parsed = followUpPayload(thread.providerId, saved, payload, validated, await live());
+      parsed = followUpPayload(thread.providerId, saved, payload, validated, capabilities = await live());
     }
     if (steer) {
       this.enqueue(thread.id, id, "steer", { target_request_id: saved.turnId, text: parsed.text, content: parsed.content });
@@ -1453,7 +1462,7 @@ class CloudroomService {
     if (previous) {
       if (!sameStoredPrompt(previous, thread.id, stored, reasoning, saved.reasoning)) throw new ApiError(409, "request_conflict", "Request ID was already used with different content");
     } else {
-      const jumpQueue = saved.queuePaused && this.queue(thread.id).length > 0 && feature(await live(), "queue_reorder");
+      const jumpQueue = saved.queuePaused && this.queue(thread.id).length > 0 && feature(capabilities, "queue_reorder");
       this.enqueue(thread.id, id, "prompt", stored);
       if (jumpQueue) this.enqueue(thread.id, randomUUID(), "reorder", { order: [id] });
       if (saved.queuePaused) this.enqueue(thread.id, randomUUID(), "resume", {});
@@ -1461,9 +1470,10 @@ class CloudroomService {
       if (payload.reasoningLevel && sticky && sticky !== payload.reasoningLevel) setThreadExecutionOverride(this.deps.db, { threadId: thread.id, reasoningLevelOverride: payload.reasoningLevel });
       if (this.deps.db.transaction(tx => projectFollowUp(tx, thread.id, id))) this.notify(thread.id, ["client/turn/requested"]);
     }
+    this.rewoken.delete(thread.id);
     const delivery = this.deliver(thread.id);
     const shown = this.queue(thread.id).find((item) => item.id === id);
-    if (shown || binding(this.deps.db, thread.id)?.turnId === id) {
+    if (shown || (!previous && thread.status !== "error") || binding(this.deps.db, thread.id)?.turnId === id) {
       void delivery.catch(() => {});
       return shown ? { ok: true, delivery: "queued", queuedMessage: shown } : { ok: true, delivery: "sent" };
     }
@@ -1976,7 +1986,7 @@ class CloudroomService {
       for (const saved of bindings(this.deps.db)) {
         const thread = getThread(this.deps.db, saved.threadId);
         // Archived threads take no work. Asleep ones share one awake-list check per app (sandboxes.ts).
-        if (!thread || thread.archivedAt || thread.deletedAt) continue;
+        if (!thread || thread.archivedAt || thread.deletedAt || this.deliveries.has(saved.threadId)) continue;
         void this.deliver(saved.threadId).catch(() => {});
       }
     }, 1500);
@@ -2012,6 +2022,7 @@ class CloudroomService {
     this.timer = null;
     for (const controller of this.streams.values()) controller.abort();
     this.streams.clear();
+    this.rewoken.clear();
     this.connectionIssues.clear();
   }
 
@@ -2267,7 +2278,8 @@ class CloudroomService {
           if (command(this.deps.db, pending.id)?.state === "sending") saveCommandState(this.deps.db, threadId, pending.id, accepted.receipt.state);
           if (pending.command === "prompt") void this.rememberCloudMessage(sessionId, pending.id, epoch).catch(() => {});
         } catch (error) {
-          if (refused(error, ["steer", "edit", "cancel", "reorder"].includes(pending.command))) {
+          const stale = sandboxThread(saved.coreUrl) && staleSandboxAddress(error) && (this.rewoken.get(threadId) ?? 0) < STALE_REWAKES;
+          if (!stale && refused(error, ["steer", "edit", "cancel", "reorder"].includes(pending.command))) {
             if (pending.command === "steer") {
               // Usually its turn just ended. It queues ahead of anything sent after it; the same ID makes a repeat harmless.
               const { text, content } = z.object({ text: z.string(), content: z.unknown().optional() }).parse(JSON.parse(pending.input));
@@ -2291,6 +2303,7 @@ class CloudroomService {
       }
       if (epoch !== this.epoch) return;
       this.setConnectionIssue(threadId, "delivery");
+      this.rewoken.delete(threadId);
       if (pendingCommands.length > 0) this.notify(threadId);
     } catch (error) {
       if (epoch !== this.epoch) return;
@@ -2307,6 +2320,12 @@ class CloudroomService {
         }
         if (attempt?.phase === "cancelled") { this.failStart(threadId, attempt.issue); return; }
         if (this.mustNotStart(threadId)) return;
+      }
+      const sandbox = sandboxThread(saved.coreUrl), rewakes = this.rewoken.get(threadId) ?? 0;
+      if (sandbox && staleSandboxAddress(error) && rewakes < STALE_REWAKES) {
+        this.rewoken.set(threadId, rewakes + 1);
+        this.sandboxes.forget(sandbox);
+        return;
       }
       if (error instanceof SandboxAsleep) {
         this.detach(threadId);

@@ -41,7 +41,6 @@ h1{margin:0 0 20px;font-size:clamp(28px,5vw,40px);font-weight:500;letter-spacing
 ${success
     ? '<div class="next"><strong>Return to SegmentDock</strong><p>Continue setup in the app to connect an agent and import your work. You can close this browser tab.</p><a class="button" href="cloudroom://open">Open SegmentDock</a></div>'
     : '<div class="next"><strong>Start sign-in again from the SegmentDock app</strong><p>You can close this browser tab.</p></div>'}
-<p class="local">This page is served by SegmentDock on your computer.</p>
 </main></body></html>`;
 }
 

@@ -1,5 +1,13 @@
 # Cloudroom upstream update audit, 19 November 2026
 
+## Current checkpoint
+
+The isolated v157 merge now has no textual conflicts. Its Core suite (106 tests), Codex provider suite (332 tests), and combined build/typecheck pass; broader Cloud and composed backend/Core acceptance are still release gates. No full v157 upgrade is installed.
+
+The current-release branch now also contains the independently tested recovery backport documented in [cloud-followup-recovery-20261119.md](cloud-followup-recovery-20261119.md): 52 server regressions pass, with the final server/package build checked. Packaging and next-launch installation are recorded separately. Existing active chats remain on the running release.
+
+The notes below describe earlier audit checkpoints and are not the current unresolved-conflict count.
+
 The archived upstream `davidondrej/cloudroom-gui` stops at the repository move. The replacement repository is `davidondrej/cloudroom`; latest inspected main is `a2badf84`, GUI v157/core 0.1.114, published 17 November 2026. The SegmentDock base is GUI v107 at `a5c0ea36`.
 
 A merge-tree analysis against v157 reports 126 conflicts. The upstream-side change spans 2,467 files. Conflicts overlap branding, account/settings UI, Cloud billing and admission, onboarding, thread execution, and provider integrations. This audit is not an assertion that v157 has been integrated.

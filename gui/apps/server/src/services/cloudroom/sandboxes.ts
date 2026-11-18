@@ -378,7 +378,9 @@ export class SandboxDirectory {
 
   /** `only` sends the request solely for that account, so a login started under one account never reaches another. */
   private async call(body: Record<string, unknown>, path = "sandboxes", only?: { account: SandboxAccount; signal: AbortSignal; active?: () => boolean }): Promise<unknown> {
+    const generation = this.accessGeneration;
     const account = await this.account();
+    if (generation !== this.accessGeneration) throw new CloudroomConnectionError("The account connection changed. Retry with the selected account.");
     if (!account) throw new CloudroomError("Sign in to Cloudroom to use cloud sandboxes.");
     if (only && (account.userId !== only.account.userId || account.website !== only.account.website)) throw new CloudroomError("The Cloudroom account changed. Try again.");
     if (only?.active && !only.active()) throw new CloudroomError("The account usage refresh was cancelled.");
@@ -391,6 +393,8 @@ export class SandboxDirectory {
       });
     } catch (error) { throw new CloudroomConnectionError(`Cloudroom could not reach the website to manage this thread's sandbox: ${error instanceof Error ? error.message : String(error)}`); }
     const value = await response.json().catch(() => ({})) as { error?: unknown; code?: unknown };
+    const current = await this.account();
+    if (generation !== this.accessGeneration || !current || current.userId !== account.userId || current.website !== account.website || current.token !== account.token || only?.signal.aborted || (only?.active && !only.active())) throw new CloudroomConnectionError("The account connection changed. Retry with the selected account.");
     if (!response.ok) {
       const message = typeof value.error === "string" ? value.error : `The website returned HTTP ${response.status}.`;
       if (response.status === 409 && /busy/i.test(message)) throw new CloudroomConnectionError(message);
@@ -525,16 +529,23 @@ export class SandboxDirectory {
     if (!pending) {
       this.wakeStarts.set(thread, Date.now());
       // The Mac's harness versions: the sandbox upgrades to them before its agent starts (ADR 0133).
+      const generation = this.accessGeneration;
       pending = macHarnessVersions().then(harnesses => {
+        if (generation !== this.accessGeneration) throw new CloudroomConnectionError("The account connection changed. Retry with the selected account.");
         this.wakeHarnesses.set(thread, harnesses);
         return this.call({ action: "wake", ...place, harnesses, ...(this.backoff.has(thread) ? { trigger: "retry" } : trigger ? { trigger } : {}) });
-      }).then(value => this.remember(viewSchema.parse(value))).then(view => {
+      }).then(value => {
+        if (generation !== this.accessGeneration) throw new CloudroomConnectionError("The account connection changed. Retry with the selected account.");
+        return this.remember(viewSchema.parse(value));
+      }).then(view => {
+        if (generation !== this.accessGeneration) throw new CloudroomConnectionError("The account connection changed. Retry with the selected account.");
         this.woke(view.thread);
         this.backoff.delete(thread);
         this.capped.delete(thread);
         if (this.limit?.on) this.limit = { on: false, at: Date.now() };
         return view;
       }, error => {
+        if (generation !== this.accessGeneration) throw error;
         if (error instanceof CloudroomError && error.code === AGENT_LIMIT) this.capped.add(thread);
         const previous = this.backoff.get(thread);
         const tries = (previous?.tries ?? 0) + 1;
@@ -543,7 +554,7 @@ export class SandboxDirectory {
         const delay = quick ? 2_000 : Math.min(Math.max(previous?.delay ?? 0, 2_500) * 2, 300_000);
         this.backoff.set(thread, { until: Date.now() + delay, delay, tries, error });
         throw error;
-      }).finally(() => this.wakes.delete(thread));
+      }).finally(() => { if (this.wakes.get(thread) === pending) this.wakes.delete(thread); });
       this.wakes.set(thread, pending);
     }
     const woken = await pending;
