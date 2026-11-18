@@ -1909,6 +1909,7 @@ describe("PromptBoxInternal plugin composer actions", () => {
         },
       ]),
     );
+    const onChange = vi.fn();
     const draft = emptyPromptDraftState();
     const host: PluginComposerHost = {
       scope: { kind: "thread", threadId: "thread-1" },
@@ -1922,7 +1923,7 @@ describe("PromptBoxInternal plugin composer actions", () => {
       <MemoryRouter>
         <PluginComposerHostProvider value={host}>
           <PromptBoxInternal
-            {...createPromptBoxProps({ value: "Thread draft" })}
+            {...createPromptBoxProps({ value: "Thread draft", onChange })}
           />
         </PluginComposerHostProvider>
       </MemoryRouter>,
@@ -1940,6 +1941,7 @@ describe("PromptBoxInternal plugin composer actions", () => {
       );
     });
 
+    onChange.mockClear();
     fireEvent.click(
       screen.getByRole("button", { name: "Toggle lock (thread)" }),
     );
@@ -1951,6 +1953,7 @@ describe("PromptBoxInternal plugin composer actions", () => {
           ?.getAttribute("aria-busy"),
       ).toBe("true");
     });
+    expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Submit (Enter)" })).toBeTruthy();
 
     fireEvent.click(
@@ -1964,6 +1967,7 @@ describe("PromptBoxInternal plugin composer actions", () => {
           ?.hasAttribute("aria-busy"),
       ).toBe(false);
     });
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("remounts scoped actions and releases owned state when scope identity changes", () => {

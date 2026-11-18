@@ -18,3 +18,9 @@ Remaining integration batches, in order:
 5. Mobile interactions, voice prompts, and account/settings usability.
 
 Do not replace the deployed website, phone relay, billing configuration, or active desktop with upstream artifacts as part of a blind GUI merge. Each batch needs its dependency closure, regression checks and a reviewed local build.
+
+Recovery batch `0283a8d2` imports Electron 44.11.2, fresh controlled-page screenshots, personal/automation browser separation, original browser-lease grant checks and idempotent closure. It also adds cross-platform crash metadata and fixes the observed SQLite-busy disconnect timer crash. See browser-crash-recovery-20261119.md. Native account/model and saved-provider fixes are preserved in `024b06dc`.
+
+The next source batch adds upstream app-window navigation guards, main-frame/origin checks for privileged IPC, default-session permission restrictions and the Windows occlusion-tracker mitigation. Browser IPC accepts an explicit trusted-sender check, including rejection tests. It also adapts the v157 phone voice-composer fix to this branch's existing PromptBoxInternal: changing editability must not emit a stale draft update. Verification: desktop 380 passed/six skipped with typecheck; composer/voice 151 passed.
+
+These are selective, verified imports. The full v157 integration remains in `../desktop-v157-integration` on `codex/segmentdock-v157-integration-20261119`, with the preserved account patch committed before the merge and 130 unresolved conflicts. The current installed recovery build is not a full v157 migration.

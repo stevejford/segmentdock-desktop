@@ -1,3 +1,4 @@
+import { decideAppWindowNavigation, isAllowedAppPermission, isAppWindowMainFrame, isHttpOrigin, isSensitiveAppSender, WINDOWS_OCCLUSION_FEATURE, withDisabledFeature } from "./desktop-app-window-policy.js";
 import { startDesktopCrashReports, watchDesktopRendererCrashes } from "./desktop-crash-report.js";
 import { applySegmentDockChromium, applySegmentDockRuntime } from "./segmentdock-runtime.js";
 import { randomUUID } from "node:crypto";
@@ -21,6 +22,8 @@ import {
   shell,
   type Event,
   type IpcMainInvokeEvent,
+  type IpcMainEvent,
+  type PermissionRequest,
   type WebContents,
 } from "electron";
 import { autoUpdater } from "electron-updater";
@@ -1637,6 +1640,96 @@ async function loadWindowUrl(args: LoadWindowUrlArgs): Promise<void> {
   await desktopWindowFactory.loadUrl({ url: args.url });
 }
 
+function installAppWindowNavigationGuard(webContents: WebContents): void {
+  const guard = (
+    event: Event,
+    targetUrl: string,
+    isMainFrame: boolean,
+    kind: "navigate" | "redirect",
+  ): void => {
+    const decision = decideAppWindowNavigation({
+      kind,
+      isMainFrame,
+      targetUrl,
+      committedUrl: webContents.getURL(),
+    });
+    if (decision.allow) {
+      return;
+    }
+    event.preventDefault();
+    if (decision.openExternally) {
+      void shell.openExternal(targetUrl);
+    }
+  };
+  webContents.on("will-frame-navigate", (event) => {
+    guard(event, event.url, event.isMainFrame, "navigate");
+  });
+  webContents.on("will-redirect", (event) => {
+    guard(event, event.url, event.isMainFrame, "redirect");
+  });
+}
+
+function permissionRequestIsAudioOnly(details: {
+  mediaTypes?: Array<"video" | "audio">;
+}): boolean {
+  const types = details.mediaTypes;
+  return (
+    types !== undefined &&
+    types.length > 0 &&
+    types.every((type) => type === "audio")
+  );
+}
+
+function installDefaultSessionPermissionHandlers(): void {
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      callback(
+        isAllowedAppPermission({
+          permission,
+          isAppWindowMainFrame:
+            applicationWindowWebContentsIds.has(webContents.id) &&
+            (details as PermissionRequest).isMainFrame,
+          originIsHttp: isHttpOrigin(webContents.mainFrame.origin),
+          mediaAudioOnly:
+            permission === "media" &&
+            permissionRequestIsAudioOnly(
+              details as { mediaTypes?: Array<"video" | "audio"> },
+            ),
+        }),
+      );
+    },
+  );
+  session.defaultSession.setPermissionCheckHandler(
+    (webContents, permission, requestingOrigin, details) =>
+      webContents !== null &&
+      isAllowedAppPermission({
+        permission,
+        isAppWindowMainFrame:
+          applicationWindowWebContentsIds.has(webContents.id) &&
+          details.isMainFrame,
+        originIsHttp: isHttpOrigin(requestingOrigin),
+        mediaAudioOnly: permission === "media" && details.mediaType === "audio",
+      }),
+  );
+}
+
+function isPrivilegedAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  return isSensitiveAppSender({
+    isAppWindow: applicationWindowWebContentsIds.has(event.sender.id),
+    isMainFrame: event.senderFrame === event.sender.mainFrame,
+    senderOrigin: event.senderFrame?.origin ?? null,
+  });
+}
+
+function isAppWindowMainFrameSender(
+  event: IpcMainEvent | IpcMainInvokeEvent,
+): boolean {
+  return isAppWindowMainFrame({
+    isAppWindow: applicationWindowWebContentsIds.has(event.sender.id),
+    isMainFrame: event.senderFrame === event.sender.mainFrame,
+  });
+}
+
 let loadingLogoSrc: string | null = null;
 
 function getLoadingLogoSrc(): string {
@@ -1837,38 +1930,49 @@ async function installDownloadedUpdate(): Promise<void> {
 }
 
 function registerDesktopUpdateIpc(): void {
-  ipcMain.handle(BB_DESKTOP_GET_INFO_CHANNEL, () => {
+  ipcMain.handle(BB_DESKTOP_GET_INFO_CHANNEL, (event) => {
+    if (!isAppWindowMainFrameSender(event)) return null;
     return getCurrentDesktopInfo();
   });
   ipcMain.handle(BB_DESKTOP_GET_WINDOW_STATE_CHANNEL, (event) => {
+    if (!isAppWindowMainFrameSender(event)) return null;
     return getSenderDesktopWindowState(event);
   });
-  ipcMain.handle(BB_DESKTOP_OPEN_SERVER_DAEMON_LOGS_CHANNEL, async () => {
+  ipcMain.handle(BB_DESKTOP_OPEN_SERVER_DAEMON_LOGS_CHANNEL, async (event) => {
+    if (!isPrivilegedAppSender(event)) return;
     await openServerDaemonLogs();
   });
-  ipcMain.handle(BB_DESKTOP_OPEN_COMPUTER_CHANNEL, async (_event, handle: unknown) => {
+  ipcMain.handle(BB_DESKTOP_OPEN_COMPUTER_CHANNEL, async (event, handle: unknown) => {
+    if (!isPrivilegedAppSender(event)) return;
     await openComputerTarget(typeof handle === "string" ? handle : null);
   });
-  ipcMain.handle(BB_DESKTOP_CHECK_FOR_UPDATES_CHANNEL, async () => {
+  ipcMain.handle(BB_DESKTOP_CHECK_FOR_UPDATES_CHANNEL, async (event) => {
+    if (!isPrivilegedAppSender(event)) return null;
     await Promise.all([
       desktopUpdateService?.checkForUpdates() ?? Promise.resolve(null),
       desktopAutoUpdateService?.checkForUpdates() ?? Promise.resolve(null),
     ]);
     return getCurrentDesktopInfo();
   });
-  ipcMain.handle(BB_DESKTOP_INSTALL_UPDATE_CHANNEL, installDownloadedUpdate);
-  ipcMain.on(BB_DESKTOP_SET_THEME_CHANNEL, (_event, payload: unknown) => {
+  ipcMain.handle(BB_DESKTOP_INSTALL_UPDATE_CHANNEL, (event) => {
+    if (!isPrivilegedAppSender(event)) return;
+    return installDownloadedUpdate();
+  });
+  ipcMain.on(BB_DESKTOP_SET_THEME_CHANNEL, (event, payload: unknown) => {
+    if (!isPrivilegedAppSender(event)) return;
     const parsed = bbDesktopThemeSchema.safeParse(payload);
     if (!parsed.success) {
       return;
     }
     nativeTheme.themeSource = parsed.data;
   });
-  ipcMain.on(BB_DESKTOP_SET_BADGE_COUNT_CHANNEL, (_event, payload: unknown) => {
+  ipcMain.on(BB_DESKTOP_SET_BADGE_COUNT_CHANNEL, (event, payload: unknown) => {
+    if (!isPrivilegedAppSender(event)) return;
     const parsed = z.number().int().nonnegative().safeParse(payload);
     if (parsed.success) app.setBadgeCount(parsed.data);
   });
   ipcMain.on(BB_DESKTOP_FOCUS_WINDOW_CHANNEL, (event) => {
+    if (!isPrivilegedAppSender(event)) return;
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) return;
     if (window.isMinimized()) window.restore();
@@ -1890,6 +1994,7 @@ function registerDesktopUpdateIpc(): void {
   });
 
   ipcMain.on(BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL, (event, payload) => {
+    if (!isAppWindowMainFrameSender(event)) return;
     const pending = pendingCloseWindowRequests.get(event.sender.id);
     if (pending !== undefined) {
       clearTimeout(pending);
@@ -1901,7 +2006,8 @@ function registerDesktopUpdateIpc(): void {
   });
   ipcMain.on(
     BB_DESKTOP_OPEN_EXTERNAL_URL_CHANNEL,
-    (_event, payload: unknown) => {
+    (event, payload: unknown) => {
+      if (!isPrivilegedAppSender(event)) return;
       if (typeof payload !== "string") {
         return;
       }
@@ -2253,6 +2359,8 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
 }
 
 async function runDesktopApp(): Promise<void> {
+  if (process.platform === "win32")
+    app.commandLine.appendSwitch("disable-features", withDisabledFeature(app.commandLine.getSwitchValue("disable-features"), WINDOWS_OCCLUSION_FEATURE));
   applySegmentDockChromium({ commandLine: app.commandLine, env: process.env, platform: process.platform });
   if (app.isPackaged) {
     applySegmentDockRuntime(process.env, homedir());
@@ -2342,6 +2450,7 @@ async function runDesktopApp(): Promise<void> {
   });
 
   await app.whenReady();
+  installDefaultSessionPermissionHandlers();
   if (app.isPackaged) {
     await session.defaultSession.clearCache();
   }
@@ -2615,7 +2724,7 @@ async function runDesktopApp(): Promise<void> {
       });
     },
   });
-  registerDesktopBrowserIpc(desktopBrowserViewManager);
+  registerDesktopBrowserIpc(desktopBrowserViewManager, isPrivilegedAppSender);
   const browserImportService = createBrowserImportService({
     context: { platform: process.platform, home: homedir() },
     resolveIcon: (appPath) => readMacAppIcon(appPath),
@@ -2633,7 +2742,7 @@ async function runDesktopApp(): Promise<void> {
   ipcMain.handle(
     BB_DESKTOP_BROWSER_LIST_IMPORT_SOURCES_CHANNEL,
     async (event) => {
-      if (!applicationWindowWebContentsIds.has(event.sender.id)) return null;
+      if (!isPrivilegedAppSender(event)) return null;
       return { sources: await browserImportService.listSources() };
     },
   );
@@ -2644,7 +2753,8 @@ async function runDesktopApp(): Promise<void> {
         bbDesktopBrowserImportCookiesRequestSchema.safeParse(payload);
       if (
         !parsed.success ||
-        !applicationWindowWebContentsIds.has(event.sender.id)
+        parsed.data.profile.kind !== "personal" ||
+        !isPrivilegedAppSender(event)
       )
         return null;
       const manager = desktopBrowserViewManager;
@@ -2662,7 +2772,7 @@ async function runDesktopApp(): Promise<void> {
     BB_DESKTOP_BROWSER_OPEN_FULL_DISK_ACCESS_SETTINGS_CHANNEL,
     (event) => {
       if (
-        !applicationWindowWebContentsIds.has(event.sender.id) ||
+        !isPrivilegedAppSender(event) ||
         process.platform !== "darwin"
       )
         return;
@@ -2672,7 +2782,7 @@ async function runDesktopApp(): Promise<void> {
     },
   );
   ipcMain.handle(BB_DESKTOP_BROWSER_TARGET_CHANNEL, (event) => {
-    return applicationWindowWebContentsIds.has(event.sender.id)
+    return isPrivilegedAppSender(event)
       ? (desktopBrowserBroker?.getTarget(event.sender.id) ?? null)
       : null;
   });
@@ -2681,7 +2791,7 @@ async function runDesktopApp(): Promise<void> {
     (event, payload: unknown) => {
       const parsed = bbDesktopBrowserTabRefSchema.safeParse(payload);
       return parsed.success &&
-        applicationWindowWebContentsIds.has(event.sender.id)
+        isPrivilegedAppSender(event)
         ? (desktopBrowserBroker?.getControl(
             event.sender.id,
             parsed.data.tabId,
@@ -2695,7 +2805,7 @@ async function runDesktopApp(): Promise<void> {
       const parsed = bbDesktopBrowserTabRefSchema.safeParse(payload);
       if (
         parsed.success &&
-        applicationWindowWebContentsIds.has(event.sender.id)
+        isPrivilegedAppSender(event)
       )
         desktopBrowserBroker?.takeOver(event.sender.id, parsed.data.tabId);
     },
@@ -2730,6 +2840,7 @@ async function runDesktopApp(): Promise<void> {
   const browserWindowCreator: DesktopBrowserWindowCreator = {
     create(options) {
       const window = new BrowserWindow(options);
+      installAppWindowNavigationGuard(window.webContents);
       watchDesktopRendererCrashes(window.webContents, "app-renderer");
       return window;
     },
