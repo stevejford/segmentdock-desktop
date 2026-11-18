@@ -282,6 +282,7 @@ interface UnarchiveThreadArgs {
 }
 
 export interface ListModelsArgs {
+  contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   providerId: string;
   bridgeLaunch: AgentRuntimeBridgeLaunch;
   cwd?: string;

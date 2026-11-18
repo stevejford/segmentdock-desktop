@@ -335,6 +335,9 @@ async function handleRequest(message) {
     case "config/read":
       respond(id, { config: { features: { hooks: true } } });
       return;
+    case "account/login/start":
+      respond(id, {});
+      return;
     case "account/rateLimits/read":
       respond(id, { rateLimits: {} });
       return;
@@ -372,6 +375,9 @@ async function handleRequest(message) {
       respond(id, { thread: { id: threadId } });
       return;
     }
+    case "thread/read":
+      respond(id, { thread: { id: params.threadId, ...(script?.storedModelProvider ? { modelProvider: script.storedModelProvider } : {}) } });
+      return;
     case "thread/resume": {
       // Scripted archived-session rejection: the real app-server refuses to
       // resume an archived thread with an error naming the session. Tests use

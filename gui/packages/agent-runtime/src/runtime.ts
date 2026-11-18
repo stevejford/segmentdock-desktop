@@ -4,7 +4,11 @@ import {
   normalizeProviderThreadNameEvent,
   toProviderExternalThreadName,
 } from "@cloudroom/domain";
-import type { DynamicTool, InstructionMode, ThreadEvent } from "@cloudroom/domain";
+import type {
+  DynamicTool,
+  InstructionMode,
+  ThreadEvent,
+} from "@cloudroom/domain";
 import type { AdapterCommand } from "./provider-adapter.js";
 import {
   BRIDGE_JSON_RPC_ERRORS,
@@ -2334,7 +2338,13 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       });
     },
 
-    async listModels({ providerId, bridgeLaunch, cwd, restart }) {
+    async listModels({
+      providerId,
+      bridgeLaunch,
+      cwd,
+      restart,
+      contributedEnv,
+    }) {
       if (restart) {
         const processKey = resolveProviderProcessKey({
           bridgeLaunch,
@@ -2360,6 +2370,17 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
         commandType: "model/list",
         plan: proc.adapter.buildCommandPlan({
           type: "model/list",
+          ...(contributedEnv?.length
+            ? {
+                envVars: Object.fromEntries(
+                  contributedEnv.flatMap((entry) =>
+                    typeof entry.value === "string"
+                      ? [[entry.name, entry.value]]
+                      : [],
+                  ),
+                ),
+              }
+            : {}),
           ...(cwd !== undefined ? { cwd } : {}),
         }),
         providerId,

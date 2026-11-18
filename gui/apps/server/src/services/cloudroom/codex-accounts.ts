@@ -346,6 +346,46 @@ export class CodexAccounts {
     ];
   }
 
+  async catalogEnvironment(): Promise<HostDaemonContributedEnvEntry[]> {
+    const state = await this.load();
+    if (!state) return [];
+    let id = state.selected;
+    if (state.automatic && state.accounts.length) {
+      await this.loadAffinity(state);
+      await Promise.all(state.accounts.map(account => this.measure(account)));
+      id = this.ranked(state)[0]?.account.id ?? null;
+      if (!id) throw new Error("No Codex account has available allowance to load models.");
+    }
+    const account = state.accounts.find(each => each.id === id);
+    if (!account) return [];
+    if (account.expiresAt !== null && account.expiresAt <= Date.now())
+      throw new Error(
+        "Reconnect the selected Codex account to load its models.",
+      );
+    const source = { core: "machine-environment" as const };
+    const reason = "Selected Codex account for model discovery";
+    return [
+      {
+        name: "CLOUDROOM_CODEX_ACCESS_TOKEN",
+        value: account.accessToken,
+        source,
+        reason,
+      },
+      {
+        name: "CLOUDROOM_CODEX_ACCOUNT_ID",
+        value: account.accountId ?? "",
+        source,
+        reason,
+      },
+      {
+        name: "CLOUDROOM_CODEX_PLAN_TYPE",
+        value: planType(account.accessToken) ?? "",
+        source,
+        reason,
+      },
+    ];
+  }
+
   /** The selected account's email, while one is selected. */
   async selected(): Promise<string | null> {
     const state = await this.load().catch(() => null);

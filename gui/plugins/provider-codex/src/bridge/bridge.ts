@@ -368,6 +368,7 @@ function missingCodexCliGuidance(): string {
 export function resolveAppServerLaunch(
   env: NodeJS.ProcessEnv = process.env,
   codexCommand = "codex",
+  modelProvider?: string,
 ): {
   command: string;
   args: string[];
@@ -378,7 +379,7 @@ export function resolveAppServerLaunch(
     ? rawArgs
       ? z.array(z.string()).parse(JSON.parse(rawArgs))
       : []
-    : ["app-server"];
+    : ["app-server", ...(modelProvider ? ["-c", `model_provider=${JSON.stringify(modelProvider)}`] : [])];
   return { command: command ?? codexCommand, args };
 }
 
@@ -826,6 +827,7 @@ function handleChildExit(
 }
 
 function spawnChildConnection(callbacks: {
+  modelProvider?: string;
   recordThreadId: string | null;
   onNotification: (method: string, params: unknown) => void;
   onRequest: (
@@ -835,7 +837,7 @@ function spawnChildConnection(callbacks: {
   ) => void;
   onExit: (info: CodexAppServerExitInfo) => void;
 }): CodexAppServerConnection {
-  const launch = resolveAppServerLaunch(process.env, codexExecutable(process.env));
+  const launch = resolveAppServerLaunch(process.env, codexExecutable(process.env), callbacks.modelProvider);
   return createCodexAppServerConnection({
     command: launch.command,
     args: launch.args,
@@ -916,6 +918,18 @@ async function constructThreadSession(
 ): Promise<ConstructedCodexSession> {
   const existing = sessionsByBbThreadId.get(args.threadId);
   const decoded = decodeCodexOptions(args.options);
+    const existingThreadId = args.request.kind === "resume"
+      ? args.request.providerThreadId
+      : args.request.kind === "fork" ? args.request.sourceProviderThreadId : null;
+    const savedProvider = existingThreadId === null ? null : await withMaintenanceChild(async (connection) => {
+      await signInCloudroomAccount(connection, decoded.sessionOptions.envVars);
+      return connection.request({
+      method: "thread/read",
+      params: { threadId: existingThreadId, includeTurns: false },
+      resultSchema: z.object({ thread: z.object({ modelProvider: z.string().optional() }) }),
+      timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+      });
+    });
   sessionSerialCounter += 1;
   const serial = sessionSerialCounter;
   const translator = createCodexEventTranslator({
@@ -977,6 +991,7 @@ async function constructThreadSession(
   sendThreadDeltas(session, [{ kind: "session.reset" }]);
 
   const connection = spawnChildConnection({
+    modelProvider: savedProvider?.thread.modelProvider,
     recordThreadId: args.threadId,
     onNotification: (method, params) =>
       handleChildNotification(args.threadId, serial, method, params),
@@ -1014,6 +1029,7 @@ async function constructThreadSession(
       options: decoded.sessionOptions,
     });
     const sharedConstructionParams = {
+      ...(savedProvider?.thread.modelProvider ? { modelProvider: savedProvider.thread.modelProvider } : {}),
       approvalPolicy: preparedGitRoots.permissionSettings.approvalPolicy,
       approvalsReviewer: preparedGitRoots.permissionSettings.approvalsReviewer,
       sandbox: preparedGitRoots.permissionSettings.sandbox,
@@ -1232,16 +1248,20 @@ function handleInitialize(id: string | number): void {
   sendResult(id, result);
 }
 
-async function handleModelList(id: string | number): Promise<void> {
+async function handleModelList(
+  id: string | number,
+  envVars?: Record<string, string>,
+): Promise<void> {
   try {
-    const result = await withMaintenanceChild((connection) =>
-      connection.request({
+    const result = await withMaintenanceChild(async (connection) => {
+      await signInCloudroomAccount(connection, envVars);
+      return connection.request({
         method: "model/list",
         params: {},
         resultSchema: ignoredChildResultSchema,
         timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
-      }),
-    );
+      });
+    });
     sendResult(id, {
       models: parseModelsResponse(result),
       selectedOnlyModels: [],
@@ -1806,7 +1826,7 @@ async function handleRequest(
       handleInitialize(request.id);
       break;
     case "model/list":
-      await handleModelList(request.id);
+      await handleModelList(request.id, request.params.envVars);
       break;
     case "provider/health":
       sendResult(request.id, await getCodexProviderHealth());

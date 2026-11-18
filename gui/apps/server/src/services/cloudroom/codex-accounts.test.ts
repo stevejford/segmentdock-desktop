@@ -179,10 +179,35 @@ it("rechecks an unavailable failover after a fresh reset measurement while retai
   await accounts.failover("failed", "request");
   expect(vi.mocked(fetch).mock.calls).toHaveLength(first);
   t.usage.get("b")!.secondary = 12;
-  await new Promise(resolve => setTimeout(resolve, 2));
+  await new Promise((resolve) => setTimeout(resolve, 2));
   await accounts.request({ action: "automatic", enabled: false });
   expect((await accounts.failover("failed", "request"))?.to).toBe("b");
   expect(t.state.selected).toBe("a");
   await accounts.settleFailover("failed", "request");
   expect(await t.create().failover("failed", "request")).toBeNull();
+});
+
+it("loads models with the selected account without assigning or switching existing chats", async () => {
+  const t = await setup();
+  t.state.automatic = false;
+  const accounts = t.create();
+  await accounts.environment("existing", false);
+  t.state.selected = "b";
+  await accounts.request({ action: "use", id: "b" });
+  const value = (
+    env: Awaited<ReturnType<CodexAccounts["catalogEnvironment"]>>,
+  ) => env.find((entry) => entry.name === "CLOUDROOM_CODEX_ACCOUNT_ID")?.value;
+  expect(value(await accounts.catalogEnvironment())).toBe("b");
+  expect(value(await accounts.environment("existing", false))).toBe("a");
+  t.state.selected = null as unknown as string;
+  await accounts.request({ action: "use", id: null });
+  expect(await accounts.catalogEnvironment()).toEqual([]);
+});
+
+it("discovers models using the account automatic selection would assign to a new chat", async () => {
+  const t = await setup();
+  const accounts = t.create();
+  const id = (env: Awaited<ReturnType<CodexAccounts["catalogEnvironment"]>>) => env.find(entry => entry.name === "CLOUDROOM_CODEX_ACCOUNT_ID")?.value;
+  expect(id(await accounts.catalogEnvironment())).toBe("b");
+  expect(id(await accounts.environment("automatic-chat", true))).toBe("b");
 });

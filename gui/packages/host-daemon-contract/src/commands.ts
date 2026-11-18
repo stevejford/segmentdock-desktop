@@ -864,6 +864,7 @@ const hostListBranchOptionsCommandSchema = z
 
 const providerListModelsCommandSchema = z.object({
   type: z.literal("provider.list_models"),
+  contributedEnv: z.array(hostDaemonContributedEnvEntrySchema).optional(),
   providerId: z.string().min(1),
   bridgeLaunch: hostDaemonBridgeLaunchSchema,
   cwd: z.string().min(1).optional(),

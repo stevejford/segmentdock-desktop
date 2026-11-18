@@ -191,7 +191,7 @@ it("keeps the thread resumable when the rebuild after the child died hits an ext
   await resumeThread();
   const spawnLine = readFileSync(processLogPath, "utf8")
     .split("\n")
-    .find((line) => line.startsWith("spawn:"));
+    .reverse().find((line) => line.startsWith("spawn:"));
   const childPid = Number(spawnLine?.split(":")[1]);
   expect(Number.isInteger(childPid)).toBe(true);
   process.kill(childPid, "SIGKILL");

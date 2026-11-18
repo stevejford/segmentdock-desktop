@@ -5,6 +5,7 @@ import type { EventSink } from "./event-sink.js";
 import type {
   EnvironmentHookProgressMessage,
   HostDaemonCommand,
+  HostDaemonContributedEnvEntry,
   ProviderHealthResult,
   ProviderUsageResult,
   HostDaemonBridgeLaunch,
@@ -54,6 +55,7 @@ export interface CommandDispatchOptions {
   runtimeManager: RuntimeManager;
   eventSink: Pick<EventSink, "emit" | "flush">;
   listModels: (args: {
+    contributedEnv?: readonly HostDaemonContributedEnvEntry[];
     providerId: string;
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd?: string;

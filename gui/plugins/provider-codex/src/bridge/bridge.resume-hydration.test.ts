@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestHarness } from "@get-bb/plugin-sdk/provider-bridge/testing";
-import { handleLine } from "./bridge.js";
+import { handleLine, resolveAppServerLaunch } from "./bridge.js";
 import {
   FULL_ACCESS_SESSION_OPTIONS,
   stubFakeCodexAppServer,
@@ -62,4 +62,26 @@ it("excludes turn history when it resumes a Codex thread", async () => {
     method: "thread/resume",
     params: expect.objectContaining({ excludeTurns: true }),
   });
+});
+
+it.each(["segmentdock_https", "openai"])("resumes using saved provider %s instead of the current default", async (modelProvider) => {
+  const scriptPath = join(workspaceDir, "script.json");
+  writeFileSync(scriptPath, JSON.stringify({ requestLogPath, storedModelProvider: modelProvider }));
+  stubFakeCodexAppServer(scriptPath);
+  harness.sendRequest(1, "thread/resume", {
+    threadId: THREAD_ID,
+    providerThreadId: PROVIDER_THREAD_ID,
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: { ...FULL_ACCESS_SESSION_OPTIONS },
+  });
+  expect((await harness.waitForResponse(1)).error).toBeUndefined();
+  const requests = readFileSync(requestLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  expect(requests).toContainEqual({ method: "thread/read", params: { threadId: PROVIDER_THREAD_ID, includeTurns: false } });
+  expect(requests).toContainEqual({ method: "thread/resume", params: expect.objectContaining({ modelProvider, excludeTurns: true }) });
+});
+
+it("selects the saved provider when launching the real Codex process", () => {
+  expect(resolveAppServerLaunch({}, "codex", "segmentdock_https")).toEqual({ command: "codex", args: ["app-server", "-c", 'model_provider="segmentdock_https"'] });
+  expect(resolveAppServerLaunch({}, "codex")).toEqual({ command: "codex", args: ["app-server"] });
 });

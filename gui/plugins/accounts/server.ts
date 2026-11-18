@@ -13,7 +13,7 @@ import {
   codexListSchema,
   codexPollSchema,
   codexStartSchema,
-  localCodexEmail,
+  localCodexIdentity,
 } from "./src/codex.js";
 import {
   ACCOUNTS_CHANGED,
@@ -312,15 +312,18 @@ export default async function plugin(bb: BbPluginApi) {
       result ?? (await bb.sdk.cloudroom.codexAccounts({ action: "list" })),
     );
     const selected = list.accounts.find((account) => account.inUse);
-    const connection = await localConnection("codex");
+    const [connection, identity] = await Promise.all([
+      localConnection("codex"),
+      localCodexIdentity(),
+    ]);
     codexInUse = selected?.id ?? LOCAL;
     codexAccounts = list.accounts.length;
     return [
       {
         id: LOCAL,
         name: null,
-        email: await localCodexEmail(),
-        plan: null,
+        email: identity.email,
+        plan: identity.plan,
         inUse: !selected && connection.state !== "missing",
         connectionState:
           selected &&

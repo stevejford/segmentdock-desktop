@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -65,4 +65,47 @@ it("recovers on the next model catalog request after a failure", async () => {
       },
     ],
   });
+});
+
+it("authenticates model discovery with the selected account without affecting subsequent terminal discovery", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codex-model-account-"));
+  temporaryDirectories.push(directory);
+  const requestLogPath = join(directory, "requests.jsonl");
+  const scriptPath = join(directory, "script.json");
+  await writeFile(scriptPath, JSON.stringify({ requestLogPath, turns: [] }));
+  stubFakeCodexAppServer(scriptPath);
+  harness.sendRequest(1, "model/list", {
+    envVars: {
+      CLOUDROOM_CODEX_ACCESS_TOKEN: "synthetic-paid-token",
+      CLOUDROOM_CODEX_ACCOUNT_ID: "paid-account",
+      CLOUDROOM_CODEX_PLAN_TYPE: "pro",
+    },
+  });
+  expect((await harness.waitForResponse(1)).error).toBeUndefined();
+  harness.sendRequest(2, "model/list", {});
+  expect((await harness.waitForResponse(2)).error).toBeUndefined();
+  const requests = (await readFile(requestLogPath, "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(
+    requests.filter((request) => request.method === "account/login/start"),
+  ).toEqual([
+    {
+      method: "account/login/start",
+      params: {
+        type: "chatgptAuthTokens",
+        accessToken: "synthetic-paid-token",
+        chatgptAccountId: "paid-account",
+        chatgptPlanType: "pro",
+      },
+    },
+  ]);
+  expect(
+    requests
+      .map((request) => request.method)
+      .filter(
+        (method) => method === "account/login/start" || method === "model/list",
+      ),
+  ).toEqual(["account/login/start", "model/list", "model/list"]);
 });

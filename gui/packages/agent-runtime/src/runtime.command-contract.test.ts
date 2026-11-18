@@ -100,6 +100,30 @@ describe("createAgentRuntime command contracts", () => {
     return { record, runtime };
   }
 
+  it("forwards model-discovery credentials only on the requested catalog call", async () => {
+    const { record, runtime } = createContractRuntime();
+    try {
+      await runtime.listModels({
+        providerId: "fake",
+        contributedEnv: [
+          {
+            name: "CLOUDROOM_CODEX_ACCESS_TOKEN",
+            value: "synthetic-token",
+            source: { core: "machine-environment" },
+            reason: "test",
+          },
+        ],
+      });
+      expect(record.last("model/list")?.params).toMatchObject({
+        envVars: { CLOUDROOM_CODEX_ACCESS_TOKEN: "synthetic-token" },
+      });
+      await runtime.listModels({ providerId: "fake" });
+      expect(record.last("model/list")?.params).not.toHaveProperty("envVars");
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
   it("passes runtime workspace-write roots to the provider as provider options", async () => {
     const additionalWorkspaceWriteRoots = [
       "/repo/.git/worktrees/bb13",

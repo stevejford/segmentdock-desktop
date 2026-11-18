@@ -1,3 +1,6 @@
+import { cloudroom } from "../cloudroom/commands.js";
+import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
+import type { HostDaemonContributedEnvEntry } from "@cloudroom/host-daemon-contract";
 import { createHash } from "node:crypto";
 import {
   deleteStoredProviderModelCatalogsForHost,
@@ -140,6 +143,7 @@ export function toProviderModelCatalogFailureCode(
 function catalogFingerprint(
   providerId: string,
   bridgeLaunch: HostDaemonBridgeLaunch,
+  contributedEnv: HostDaemonContributedEnvEntry[] = [],
 ): string {
   return createHash("sha256")
     .update(
@@ -149,6 +153,7 @@ function catalogFingerprint(
         bridgeLaunch.source,
         bridgeLaunch.providerOptions,
         bridgeLaunch.envPassthrough,
+        contributedEnv.map(({ name, value }) => [name, value]),
       ]),
     )
     .digest("hex");
@@ -459,6 +464,7 @@ export function createProviderModelCatalogStore(options: {
     fingerprint: string,
     bridgeLaunch: HostDaemonBridgeLaunch,
     restart = false,
+    contributedEnv: HostDaemonContributedEnvEntry[] = [],
   ): Promise<void> {
     const { hostId, providerId, scopeKey } = entry.key;
     const refresh: CatalogRefresh = {
@@ -475,6 +481,7 @@ export function createProviderModelCatalogStore(options: {
       timeoutMs: COMMAND_TIMEOUT_MS,
       command: {
         type: "provider.list_models",
+        ...(contributedEnv.length ? { contributedEnv } : {}),
         providerId,
         ...(scopeKey === "" ? {} : { cwd: scopeKey }),
         ...(restart ? { restart: true } : {}),
@@ -497,10 +504,11 @@ export function createProviderModelCatalogStore(options: {
     entry: CatalogEntry,
     fingerprint: string,
     bridgeLaunch: HostDaemonBridgeLaunch,
+    contributedEnv: HostDaemonContributedEnvEntry[],
   ): Promise<void> {
     return entry.refresh?.fingerprint === fingerprint
       ? entry.refresh.promise
-      : startRefresh(deps, entry, fingerprint, bridgeLaunch);
+      : startRefresh(deps, entry, fingerprint, bridgeLaunch, false, contributedEnv);
   }
 
   return {
@@ -509,7 +517,17 @@ export function createProviderModelCatalogStore(options: {
         deps,
         args.provider.id,
       );
-      const fingerprint = catalogFingerprint(args.provider.id, bridgeLaunch);
+      const contributedEnv =
+        args.provider.id === "codex" &&
+        readPrimaryHostIdFromDataDir({ dataDir: deps.config.dataDir }) ===
+          args.hostId
+          ? await cloudroom(deps).codexAccounts.catalogEnvironment()
+          : [];
+      const fingerprint = catalogFingerprint(
+        args.provider.id,
+        bridgeLaunch,
+        contributedEnv,
+      );
       const entry = loadEntry(deps, {
         hostId: args.hostId,
         providerId: args.provider.id,
@@ -526,7 +544,7 @@ export function createProviderModelCatalogStore(options: {
         await (entry.refresh?.restart &&
         entry.refresh.fingerprint === fingerprint
           ? entry.refresh.promise
-          : startRefresh(deps, entry, fingerprint, bridgeLaunch, true));
+          : startRefresh(deps, entry, fingerprint, bridgeLaunch, true, contributedEnv));
         if (
           entry.failure ||
           !entry.good ||
@@ -551,11 +569,11 @@ export function createProviderModelCatalogStore(options: {
         );
         if (decision.kind === "serve") {
           if (decision.backgroundRefresh) {
-            void joinOrStartRefresh(deps, entry, fingerprint, bridgeLaunch);
+            void joinOrStartRefresh(deps, entry, fingerprint, bridgeLaunch, contributedEnv);
           }
           return decision.result;
         }
-        await joinOrStartRefresh(deps, entry, fingerprint, bridgeLaunch);
+        await joinOrStartRefresh(deps, entry, fingerprint, bridgeLaunch, contributedEnv);
       }
     },
 
@@ -567,7 +585,17 @@ export function createProviderModelCatalogStore(options: {
       if (bridgeLaunch === null) {
         return;
       }
-      const fingerprint = catalogFingerprint(args.provider.id, bridgeLaunch);
+      const contributedEnv =
+        args.provider.id === "codex" &&
+        readPrimaryHostIdFromDataDir({ dataDir: deps.config.dataDir }) ===
+          args.hostId
+          ? await cloudroom(deps).codexAccounts.catalogEnvironment()
+          : [];
+      const fingerprint = catalogFingerprint(
+        args.provider.id,
+        bridgeLaunch,
+        contributedEnv,
+      );
       const entry = loadEntry(deps, {
         hostId: args.hostId,
         providerId: args.provider.id,
@@ -584,7 +612,7 @@ export function createProviderModelCatalogStore(options: {
       if (options.now() - lastAttemptAt < PREWARM_MIN_AGE_MS) {
         return;
       }
-      await startRefresh(deps, entry, fingerprint, bridgeLaunch);
+      await startRefresh(deps, entry, fingerprint, bridgeLaunch, false, contributedEnv);
     },
 
     markProviderStale(hostId, providerId) {

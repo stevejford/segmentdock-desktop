@@ -63,12 +63,12 @@ it("finishes each app-server handoff before acknowledging archive and unarchive"
   expect((await harness.waitForResponse(1)).error).toBeUndefined();
 
   expect((await request(2, "thread/archive")).result).toEqual({ ok: true });
-  expect(processStepCount("spawn")).toBe(1);
-  expect(processStepCount("exit")).toBe(1);
-
-  expect((await request(3, "thread/unarchive")).result).toEqual({ ok: true });
   expect(processStepCount("spawn")).toBe(2);
   expect(processStepCount("exit")).toBe(2);
+
+  expect((await request(3, "thread/unarchive")).result).toEqual({ ok: true });
+  expect(processStepCount("spawn")).toBe(3);
+  expect(processStepCount("exit")).toBe(3);
 }, 30_000);
 
 it("answers a repeated archive and a repeated unarchive as already done", async () => {

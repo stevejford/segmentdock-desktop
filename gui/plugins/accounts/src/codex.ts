@@ -58,20 +58,34 @@ export const codexPollSchema = z.object({
   message: z.string().nullable(),
 });
 
-export async function localCodexEmail(): Promise<string | null> {
+export async function localCodexIdentity(): Promise<{
+  email: string | null;
+  plan: string | null;
+}> {
   try {
     const home =
       process.env.CODEX_HOME?.trim() || path.join(os.homedir(), ".codex");
     const auth = JSON.parse(
       await fs.readFile(path.join(home, "auth.json"), "utf8"),
-    ) as { tokens?: { id_token?: string } };
+    ) as { tokens?: { id_token?: string; access_token?: string } };
     const claims = jwtClaims(auth.tokens?.id_token);
     const profile = claims["https://api.openai.com/profile"] as
       | { email?: unknown }
       | undefined;
     const email = claims.email ?? profile?.email;
-    return typeof email === "string" && email ? email : null;
+    const access = jwtClaims(auth.tokens?.access_token);
+    const subscription =
+      access["https://api.openai.com/auth"] ??
+      claims["https://api.openai.com/auth"];
+    const plan =
+      typeof subscription === "object" && subscription !== null
+        ? (subscription as Record<string, unknown>).chatgpt_plan_type
+        : null;
+    return {
+      email: typeof email === "string" && email ? email : null,
+      plan: typeof plan === "string" && plan ? plan : null,
+    };
   } catch {
-    return null;
+    return { email: null, plan: null };
   }
 }

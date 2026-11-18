@@ -358,7 +358,8 @@ function SignInRow({
         .then((result) => {
           if (result.status === "complete") close();
           if (result.status === "error") setError(result.message);
-        });
+        })
+        .catch((cause) => setError(errorText(cause)));
     }, 3_000);
     return () => window.clearInterval(timer);
   }, [provider, step, error, rpc, close]);
@@ -531,7 +532,8 @@ export function AccountsSection({ provider }: { provider: Provider }) {
         </Button>
       </div>
       <p className="text-[1rem] text-muted-foreground">
-        Connect multiple accounts and choose the default.
+        Connect multiple accounts and choose the default. Your provider login is
+        separate from your SegmentDock account.
       </p>
       {provider === "codex" ? (
         <div className="flex items-start justify-between gap-4 py-2 text-[1rem] text-foreground">
@@ -592,7 +594,7 @@ export function AccountsSection({ provider }: { provider: Provider }) {
       ) : null}
       <p className="text-[0.875rem] text-subtle-foreground">
         {provider === "codex"
-          ? "Choosing a default turns automatic selection off. If a Local Codex chat reaches its provider limit, it can switch accounts without changing your default."
+          ? "After adding an account, choose Set default to use it for new chats. Existing chats keep their account. Choosing a default turns automatic selection off."
           : "Local chats use your default account. Cloud uses it once it is connected for Cloud."}
       </p>
       {error ? (

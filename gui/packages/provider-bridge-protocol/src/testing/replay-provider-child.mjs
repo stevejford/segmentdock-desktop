@@ -602,6 +602,18 @@ function main() {
 
   function onLiveMessage(message) {
     const live = { message, classified: dialect.classify(message) };
+    if (args.dialect === "json-rpc" && message.method === "thread/read" &&
+        !script.some(step => step.dir === "bridge→provider" && step.classified.key === "thread/read")) {
+      const threads = script.flatMap(step => step.message?.result?.thread ? [step.message.result.thread] : []);
+      const thread = threads.find(thread => thread.id === message.params?.threadId) ?? threads[0];
+      if (!sawSessionDefiningRequest) {
+        releaseSegmentIndex(args.state, segmentIndex);
+        script = [];
+        position = 0;
+      }
+      emit({ jsonrpc: "2.0", id: message.id, result: { thread: { ...(thread?.modelProvider ? { modelProvider: thread.modelProvider } : {}) } } });
+      return;
+    }
     if (
       !sawSessionDefiningRequest &&
       live.classified.kind === "request" &&

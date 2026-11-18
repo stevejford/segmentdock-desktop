@@ -1,3 +1,7 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { HOST_ID_FILE_NAME } from "@cloudroom/host-daemon-contract";
+import { cloudroom } from "../../src/services/cloudroom/commands.js";
 import {
   getAppSettings,
   getStoredProviderModelCatalog,
@@ -165,6 +169,52 @@ function seedEnvironmentPath(
 }
 
 describe("provider model catalog store", () => {
+  it("invalidates selected-account catalogs and never sends desktop credentials to another host", async () => {
+    await withTestHarness(async (harness) => {
+      const local = setupCatalogHost(harness, { id: "host-selected-codex" });
+      await writeFile(
+        join(harness.deps.config.dataDir, HOST_ID_FILE_NAME),
+        local.hostId,
+      );
+      const environment = vi.spyOn(
+        cloudroom(harness.deps).codexAccounts,
+        "catalogEnvironment",
+      );
+      environment.mockResolvedValue([
+        {
+          name: "CLOUDROOM_CODEX_ACCESS_TOKEN",
+          value: "synthetic-a",
+          source: { core: "machine-environment" },
+          reason: "test",
+        },
+      ]);
+      local.setAnswer((command) =>
+        catalogAnswer(
+          modelList(
+            command.contributedEnv?.[0]?.value === "synthetic-a"
+              ? "account-a"
+              : "account-b",
+          ),
+        ),
+      );
+      expect(modelIds(await local.read("codex"))).toEqual(["account-a"]);
+      environment.mockResolvedValue([
+        {
+          name: "CLOUDROOM_CODEX_ACCESS_TOKEN",
+          value: "synthetic-b",
+          source: { core: "machine-environment" },
+          reason: "test",
+        },
+      ]);
+      expect(modelIds(await local.read("codex"))).toEqual(["account-b"]);
+      expect(local.listRequests("codex")).toHaveLength(2);
+      const remote = setupCatalogHost(harness, { id: "host-remote-codex" });
+      await remote.read("codex");
+      expect(remote.listRequests("codex")[0]?.contributedEnv).toBeUndefined();
+      environment.mockRestore();
+    });
+  });
+
   it("keeps catalogs across a daemon reconnect, an unrelated registration and a capability-only re-registration", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, { id: "host-catalog-identity" });
@@ -488,9 +538,7 @@ describe("provider model catalog store", () => {
       host.setAnswer(() => catalogAnswer(modelList("codex-upgraded")));
       expect(modelIds(await host.read("codex"))).toEqual(["codex-model"]);
       await vi.waitFor(async () => {
-        expect(modelIds(await host.read("codex"))).toEqual([
-          "codex-upgraded",
-        ]);
+        expect(modelIds(await host.read("codex"))).toEqual(["codex-upgraded"]);
       });
       expect(host.listRequests()).toHaveLength(2);
 

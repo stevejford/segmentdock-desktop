@@ -123,7 +123,10 @@ async function stopThreadRuntime(
       await options.eventSink.flush();
       return { providerCheckpointId };
     }
-    if (command.type !== "thread.stop" || (command.intent !== "release" && !command.immediate)) {
+    if (
+      command.type !== "thread.stop" ||
+      (command.intent !== "release" && !command.immediate)
+    ) {
       await entry.runtime.waitForActiveTurn(command.threadId, {
         timeoutMs: THREAD_STOP_ACTIVE_TURN_WAIT_MS,
       });
@@ -680,6 +683,9 @@ const onlineRpcHandlers: OnlineRpcHandlerMap = {
       options.listModels({
         ...args,
         ...(command.restart ? { restart: true } : {}),
+        ...(command.contributedEnv
+          ? { contributedEnv: command.contributedEnv }
+          : {}),
       }),
     ),
   "provider.health": (command, options) =>
