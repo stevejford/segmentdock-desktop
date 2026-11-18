@@ -31,12 +31,33 @@ type Code = { data: Buffer; origin: string; full?: () => Promise<Buffer> };
 const isFiles = (data: Buffer) => data[0] === 0x1f && data[1] === 0x8b;
 const skippedNames = () => [...SKIPPED, ".cloudroom"].map((name) => `-name ${quote(name)}`).join(" -o ");
 const MISSING_HISTORY = 3;
+const UNPACKED = ["node_modules", ".venv", "venv", "__pycache__", ".next", ".turbo", ".cache", "target"];
 const PRUNE = `import os,shutil,sys,tarfile
 root,skip=sys.argv[1],set(sys.argv[3:])
+repo=lambda p:os.path.lexists(os.path.join(p,".git"))
 with tarfile.open(sys.argv[2]) as t: names={os.path.normpath(m.name) for m in t if not m.isdir()}
+if not names: sys.exit()
+repos=[]
+for d,dirs,_ in os.walk(root):
+    dirs[:]=[x for x in dirs if x not in skip and not os.path.islink(os.path.join(d,x))]
+    for x in [x for x in dirs if repo(os.path.join(d,x))]: repos.append(os.path.relpath(os.path.join(d,x),root)); dirs.remove(x)
+def refuse(n,r): sys.exit(f"{r} is a Git repository made in this sandbox, and the source's file {n} would overwrite it, so nothing was changed")
+for n in names:
+    for r in repos:
+        if n.startswith(r+os.sep): refuse(n,r)
+    p=os.path.join(root,n)
+    if os.path.isdir(p) and not os.path.islink(p):
+        for d,ds,fs in os.walk(p):
+            if ".git" in ds+fs: refuse(n,os.path.relpath(d,root))
+for n in names:
+    parts=n.split(os.sep)
+    for i in range(1,len(parts)):
+        p=os.path.join(root,*parts[:i])
+        if os.path.islink(p): os.remove(p)
+if os.path.lexists(os.path.join(root,".git")): sys.exit()
 for d,dirs,files in os.walk(root):
     links=[x for x in dirs if os.path.islink(os.path.join(d,x))]
-    dirs[:]=[x for x in dirs if x not in skip and x not in links]
+    dirs[:]=[x for x in dirs if x not in skip and x not in links and not repo(os.path.join(d,x))]
     for f in files+links:
         p=os.path.join(d,f)
         if f not in skip and os.path.relpath(p,root) not in names: os.remove(p)
@@ -158,11 +179,11 @@ function codeScript(workspace: string, id: string, thin: boolean): string {
   return [
     `cd ${quote(workspace)} 2>/dev/null || exit 0`,
     `if ! { [ -e .git ] || [ -L .git ]; } || ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then f=~/.cache/cloudroom/${id}.tgz && mkdir -p ~/.cache/cloudroom || exit 1`,
-    `  l="$f.list" && find . -mindepth 1 \\( ${skippedNames()} \\) -prune -o \\( -type f -o -type l \\) -print0 > "$l" && { tar -czf "$f" --ignore-failed-read --warning=no-file-changed --null -T "$l"; [ $? -le 1 ] && [ -s "$f" ]; } && echo "$f"; code=$?; rm -f "$l"; exit $code`,
+    `  l="$f.list" && find . -mindepth 1 \\( ${skippedNames()} \\) -prune -o \\( -type f -o -type l \\) -print0 > "$l" && { tar -czf "$f" --ignore-failed-read --warning=no-file-changed --null -T "$l"; [ $? -le 1 ] && [ -s "$f" ]; } && echo "$f"; code=$?; rm -f "$l"; [ $code -eq 0 ] || rm -f "$f"; exit $code`,
     "fi",
     `index=$(mktemp) && rm -f "$index" && trap 'rm -f "$index"; git update-ref -d ${ref} 2>/dev/null' EXIT`,
     `cp "$(git rev-parse --git-path index)" "$index" 2>/dev/null`,
-    `GIT_INDEX_FILE="$index" git add -A >/dev/null 2>&1 && tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 1`,
+    `GIT_INDEX_FILE="$index" git add -u -- :/ >/dev/null 2>&1 && GIT_INDEX_FILE="$index" git add -A -- :/ ${UNPACKED.map((name) => quote(`:(top,exclude,glob)**/${name}/**`)).join(" ")} >/dev/null 2>&1 && tree=$(GIT_INDEX_FILE="$index" git write-tree) || exit 1`,
     `commit=$(git -c user.name=Cloudroom -c user.email=cloudroom@localhost commit-tree "$tree" -p HEAD -m 'Cloudroom fork: uncommitted changes') || exit 1`,
     `git update-ref ${ref} "$commit" && mkdir -p ~/.cache/cloudroom || exit 1`,
     `f=~/.cache/cloudroom/${id}.bundle`,

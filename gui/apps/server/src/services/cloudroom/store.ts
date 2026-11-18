@@ -91,6 +91,10 @@ export function queuedPrompts(db: DbQueryConnection, threadId: string): Command[
   return queued.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item.id) - rank(b.item.id) || a.index - b.index).map(({ item }) => item);
 }
 
+export function unsentDeletes(db: DbQueryConnection, threadId: string): Set<string> {
+  return new Set(commands(db, threadId).filter(item => item.command === "cancel" && item.state === "sending").map(item => JSON.parse(item.input).target_request_id));
+}
+
 export function command(db: DbQueryConnection, id: string): Command | null {
   return db.select().from(cloudroomCommands).where(eq(cloudroomCommands.id, id)).get() ?? null;
 }

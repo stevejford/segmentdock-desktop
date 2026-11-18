@@ -14,7 +14,7 @@ import { mentionsOpenAISide401 } from "./codex-errors.js";
 import { codexOutage } from "./openai-status.js";
 import { buildThreadStatusChangeMetadata } from "../threads/thread-runtime-display.js";
 import { cloudroomSystemPrompt, prepareCloudInstructionInput, resolveCustomInstructions } from "../threads/custom-instructions.js";
-import { binding, bindings, command, commands, coreInUse, queuedPrompts, saveBinding, saveCommandState, saveStatus, effectivePrompt, projectCopyProgress, stampBindings, teleportBlocked, unstartedTurn, type Binding, type Command } from "./store.js";
+import { binding, bindings, command, commands, coreInUse, queuedPrompts, saveBinding, saveCommandState, saveStatus, effectivePrompt, projectCopyProgress, stampBindings, teleportBlocked, unstartedTurn, unsentDeletes, type Binding, type Command } from "./store.js";
 import { copyProject, githubRepository, localProjectNote, planProjectCopy, writeFilesState, type ProjectCopyJob } from "./project-copy.js";
 import { CHILD_HINT, cloudForkOf, cloudForkPoint, FORK_HARNESSES, FORK_HINT, landForkCode, startCloudFork, threadCode } from "./fork.js";
 import { copyForkSourceHistory } from "../threads/thread-fork-history.js";
@@ -1676,11 +1676,37 @@ class CloudroomService {
   async cancelQueued(thread: Thread, queuedMessageId: string) {
     const saved = binding(this.deps.db, thread.id);
     const current = command(this.deps.db, queuedMessageId);
-    if (!saved || !current || current.threadId !== thread.id) throw new ApiError(404, "invalid_request", "Queued message not found");
-    const capabilities = await this.capabilities(await this.client(saved));
+    if (!saved || !current || current.threadId !== thread.id || current.command !== "prompt" || !["sending", "accepted"].includes(current.state)
+      || current.id === `first_${thread.id}` || current.id === saved.turnId || JSON.parse(current.input).teleport_handoff) {
+      throw new ApiError(404, "invalid_request", "Queued message not found");
+    }
+    await this.requireOwnThread(saved);
+    const target = command(this.deps.db, queuedMessageId);
+    if (!binding(this.deps.db, thread.id)?.sessionId && target?.state === "sending") {
+      saveCommandState(this.deps.db, thread.id, queuedMessageId, "cancelled");
+      return this.notify(thread.id);
+    }
+    const known = sandboxThread(saved.coreUrl) ? await this.savedCapabilities() : this.lastCapabilities;
+    const capabilities = known ?? await this.liveCapabilities(saved);
     if (!feature(capabilities, "queue_cancel")) throw new ApiError(409, "cloudroom_unsupported", "Cloud queue cancellation is not enabled.");
-    this.enqueue(thread.id, randomUUID(), "cancel", { target_request_id: queuedMessageId });
-    await this.deliver(thread.id);
+    const id = randomUUID();
+    this.enqueue(thread.id, id, "cancel", { target_request_id: queuedMessageId });
+    const delivery = this.deliver(thread.id);
+    if (command(this.deps.db, queuedMessageId)?.state === "sending") return void delivery.catch(() => {});
+    await delivery.catch((error: unknown) => {
+      if (command(this.deps.db, id)?.state === "sending" && !(error instanceof ApiError && error.status === 503)) throw error;
+    });
+    if (command(this.deps.db, id)?.state === "failed") throw new ApiError(409, "queued_message_started", "Too late: the agent already started this message.");
+  }
+
+  private dropUnsent(threadId: string, cancel: Command): boolean {
+    return this.deps.db.transaction((tx) => {
+      const target = command(tx, JSON.parse(cancel.input).target_request_id);
+      if (target?.threadId !== threadId || !["sending", "cancelled"].includes(target.state)) return false;
+      if (target.state === "sending") saveCommandState(tx, threadId, target.id, "cancelled");
+      saveCommandState(tx, threadId, cancel.id, "completed");
+      return true;
+    });
   }
 
   async reorderQueued(thread: Thread, request: { queuedMessageId: string; previousQueuedMessageId: string | null; nextQueuedMessageId: string | null }) {
@@ -2131,9 +2157,11 @@ class CloudroomService {
       const sessionId = saved.sessionId!;
       this.follow(saved, client);
       const harness = getThread(this.deps.db, threadId)?.providerId;
-      const pendingCommands = commands(this.deps.db, threadId).filter((c) => c.state === "sending");
+      const pendingCommands = commands(this.deps.db, threadId).filter((c) => c.state === "sending").sort((a, b) => Number(b.command === "cancel") - Number(a.command === "cancel"));
       for (const pending of pendingCommands) {
         if (epoch !== this.epoch) return;
+        if (command(this.deps.db, pending.id)?.state !== "sending") continue;
+        if (pending.command === "prompt" && unsentDeletes(this.deps.db, threadId).has(pending.id)) continue;
         deliveringCommand = true;
         try {
           if (pending.command === "title") {
@@ -2175,6 +2203,7 @@ class CloudroomService {
             const attachments = capabilities.attachments
               ? await this.uploadAttachments(client, sessionId, pending.id, parsed.attachments ?? [], getThread(this.deps.db, threadId)?.projectId ?? "", capabilities.upload_parts)
               : [];
+            if (command(this.deps.db, pending.id)?.state !== "sending" || unsentDeletes(this.deps.db, threadId).has(pending.id)) continue;
             const enriched = prepareCloudInstructionInput({ text: parsed.text, content: cloudTextContent(parsed.content) }, parsed.customInstructions);
             // A fork's first message is a native fork of the copied conversation (fork.ts).
             const fork = pending.id === `first_${threadId}` ? cloudForkOf(pending.input) : null;
@@ -2248,6 +2277,11 @@ class CloudroomService {
               if (this.deps.db.transaction(tx => projectFollowUp(tx, threadId, id))) this.notify(threadId, ["client/turn/requested"]);
               void this.deliver(threadId).catch(() => {});
               return;
+            }
+            if (pending.command === "cancel") {
+              const started = error instanceof CloudroomError && error.message.includes("queued message is already being sent");
+              if (started || !this.dropUnsent(threadId, pending)) saveCommandState(this.deps.db, threadId, pending.id, "failed");
+              continue;
             }
             saveCommandState(this.deps.db, threadId, pending.id, "failed");
             rejectedCommand = true;
