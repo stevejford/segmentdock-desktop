@@ -32,4 +32,6 @@ Continuation batch:
 
 Validation: all 292 Codex provider tests pass, including a real scripted child process with a 12-second delayed usage reply. Server and Codex typechecks pass. Eight real Git/filesystem fork-copy tests and four HTTP/Core queue cancellation/reconnect cases pass. A concurrent broad Cloud run hit an existing five-second login-test deadline; the single-worker rerun with a 15-second test timeout passed all 34 tests. No runtime timeout was increased by that test invocation.
 
-The isolated v157 merge now has 87 unresolved files after 43 reviewed resolutions. It is not deployable. Its non-conflicting changes and resolutions have not replaced the installed recovery build.
+The isolated v157 merge now has 64 unresolved files after 66 reviewed resolutions. It is not deployable. Its non-conflicting changes and resolutions have not replaced the installed recovery build.
+
+Continuation build: 55 build/typecheck tasks passed. Packaged desktop startup and offline bundled npm checks passed. Release `107-63c8cb52-cloud-reliability-20261119` is staged in the launcher for the next launch; the running app remains on the previously verified `54a9c0ab` build. No second interruption was triggered. Full-merge status and pending backports are recorded in `outputs/upstream-integration-20261119/progress.json` outside the source tree.
