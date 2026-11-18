@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import {
   applyCodexRateLimitUpdate,
+  codexRateLimitsDelta,
   clearCodexEventTranslationThreadState,
   createCodexEventTranslationState,
   setCodexInjectedTools,
@@ -373,6 +374,7 @@ export function createCodexEventTranslator(
 ) {
   const additionalWorkspaceWriteRoots = options.additionalWorkspaceWriteRoots;
   const eventTranslationState = createCodexEventTranslationState();
+  let seedApplied = false;
   const nativeTurnStartClientRequestIdsByProviderThreadId = new Map<
     string,
     ClientTurnRequestId[]
@@ -1515,7 +1517,9 @@ export function createCodexEventTranslator(
         },
         required: false,
         onResult(result: unknown) {
+          if (eventTranslationState.codexSentRateLimits) return;
           const response = codexRateLimitReadResponseSchema.parse(result);
+          seedApplied = true;
           const snapshots = response.rateLimitsByLimitId;
           if (snapshots === null || Object.keys(snapshots).length === 0) {
             applyCodexRateLimitUpdate(
@@ -1569,6 +1573,12 @@ export function createCodexEventTranslator(
     );
   }
 
+  function takeLateSeedDeltas(): ThreadDelta[] {
+    if (!seedApplied) return [];
+    seedApplied = false;
+    return codexRateLimitsDelta(eventTranslationState);
+  }
+
   function configureInjectedTools(tools: readonly CodexInjectedTool[]): void {
     setCodexInjectedTools(eventTranslationState, tools);
   }
@@ -1581,6 +1591,7 @@ export function createCodexEventTranslator(
     getThreadGitWritableRoots,
     prepareTurnStart: queueNativeTurnStartClientRequestId,
     prepareWorkspaceWriteGitRoots,
+    takeLateSeedDeltas,
     translateEvent,
   };
 }

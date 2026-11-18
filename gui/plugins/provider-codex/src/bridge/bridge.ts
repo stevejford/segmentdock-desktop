@@ -852,6 +852,7 @@ const ignoredChildResultSchema = z.unknown();
 async function initializeChild(
   connection: CodexAppServerConnection,
   postInitializeRequests?: readonly ProviderPostInitializeRequest[],
+  onLateResult?: () => void,
 ): Promise<void> {
   await connection.request({
     method: "initialize",
@@ -860,21 +861,27 @@ async function initializeChild(
     timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
   });
   for (const request of postInitializeRequests ?? []) {
-    try {
-      const result = await connection.request({
-        method: request.plan.method,
-        ...("params" in request.plan && request.plan.params !== undefined
-          ? { params: request.plan.params }
-          : {}),
-        resultSchema: ignoredChildResultSchema,
-        timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
-      });
+    let late = false;
+    const applied = connection.request({
+      method: request.plan.method,
+      ...("params" in request.plan && request.plan.params !== undefined ? { params: request.plan.params } : {}),
+      resultSchema: ignoredChildResultSchema,
+      timeoutMs: CHILD_REQUEST_TIMEOUT_MS,
+    }).then((result) => {
       request.onResult(result);
-    } catch (error) {
-      if (request.required) {
-        throw error;
-      }
+      if (late) onLateResult?.();
+    });
+    if (request.required) {
+      await applied;
+      continue;
     }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      applied.catch(() => undefined),
+      new Promise((resolve) => { timer = setTimeout(resolve, 5_000); }),
+    ]);
+    clearTimeout(timer);
+    late = true;
   }
   if (configuredSkillExtraRoots !== null) {
     await connection.request({
@@ -1002,7 +1009,10 @@ async function constructThreadSession(
   session.connection = connection;
 
   try {
-    await initializeChild(connection, translator.buildPostInitializeRequests());
+    await initializeChild(connection, translator.buildPostInitializeRequests(), () => {
+      if (currentSession(args.threadId, serial) !== session) return;
+      sendThreadDeltas(session, translator.takeLateSeedDeltas());
+    });
     await signInCloudroomAccount(connection, decoded.sessionOptions.envVars);
     if (args.options.providerOptions?.commandGuardEnabled !== false) {
       const settings = await connection.request({

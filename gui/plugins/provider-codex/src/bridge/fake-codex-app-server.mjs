@@ -339,7 +339,8 @@ async function handleRequest(message) {
       respond(id, {});
       return;
     case "account/rateLimits/read":
-      respond(id, { rateLimits: {} });
+      if (script?.rateLimitsDelayMs) await new Promise(resolve => setTimeout(resolve, script.rateLimitsDelayMs));
+      respond(id, script?.rateLimitsResponse ?? { rateLimits: {} });
       return;
     case "model/list":
       if (shouldFailThisModelList()) {

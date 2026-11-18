@@ -85,3 +85,28 @@ it("selects the saved provider when launching the real Codex process", () => {
   expect(resolveAppServerLaunch({}, "codex", "segmentdock_https")).toEqual({ command: "codex", args: ["app-server", "-c", 'model_provider="segmentdock_https"'] });
   expect(resolveAppServerLaunch({}, "codex")).toEqual({ command: "codex", args: ["app-server"] });
 });
+
+it("resumes before a slow optional usage read and publishes its late result", async () => {
+  const scriptPath = join(workspaceDir, "script.json");
+  writeFileSync(scriptPath, JSON.stringify({
+    requestLogPath,
+    storedModelProvider: "segmentdock_https",
+    rateLimitsDelayMs: 12_000,
+    rateLimitsResponse: { rateLimits: { limitId: "codex", primary: { usedPercent: 35, windowDurationMins: 300, resetsAt: 1_900_000_000 } } },
+  }));
+  stubFakeCodexAppServer(scriptPath);
+  const started = Date.now();
+  harness.sendRequest(1, "thread/resume", {
+    threadId: THREAD_ID,
+    providerThreadId: PROVIDER_THREAD_ID,
+    cwd: workspaceDir,
+    instructionMode: "append",
+    options: { ...FULL_ACCESS_SESSION_OPTIONS },
+  });
+  expect((await harness.waitForResponse(1)).error).toBeUndefined();
+  expect(Date.now() - started).toBeLessThan(10_000);
+  await expect.poll(() => harness.messages.some(message => message.method === "thread/delta" &&
+    (message.params as { deltas?: { kind: string }[] })?.deltas?.some(delta => delta.kind === "provider.rateLimits")), { timeout: 15_000 }).toBe(true);
+  const requests = readFileSync(requestLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  expect(requests).toContainEqual({ method: "thread/resume", params: expect.objectContaining({ modelProvider: "segmentdock_https" }) });
+}, 30_000);

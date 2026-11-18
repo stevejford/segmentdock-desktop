@@ -2598,6 +2598,18 @@ describe("codex account rate-limit translation", () => {
     });
   });
 
+  it("keeps newer live usage when a stale startup lookup arrives later", () => {
+    const harness = createHarness();
+    const [seed] = harness.translator.buildPostInitializeRequests();
+    expect(seed).toBeDefined();
+    const [event] = harness.translate(codexEvent("account/rateLimits/updated", {
+      rateLimits: codexRateLimitSnapshot({ primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 1_900_000_000 } }),
+    }));
+    seed!.onResult({ rateLimits: codexRateLimitSnapshot({ primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1_900_000_000 } }) });
+    expect(harness.translator.takeLateSeedDeltas()).toEqual([]);
+    expect(event).toMatchObject({ type: "provider/rateLimits/updated", rateLimits: { status: "allowed" } });
+  });
+
   it("hydrates Codex rate limits before merging truly sparse rolling updates", () => {
     const harness = createHarness();
     const requests = harness.translator.buildPostInitializeRequests();
