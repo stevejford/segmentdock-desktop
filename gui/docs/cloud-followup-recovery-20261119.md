@@ -21,6 +21,6 @@ The sign-in callback retains its SegmentDock return action and omits the server 
 - Combined app build/typecheck passed 57 tasks. The final server and packaged-app bundle build/typecheck passed four tasks after the final source changes.
 - Requests use disposable profiles and synthetic credentials. No real user conversation is copied into a preview.
 
-Packaging and isolated packaged-app smoke checks are required before installation. The running desktop has active/pending chats, so activation should be staged for the next normal launch. The physical phone is offline in both Mobile CLI and Tailscale at the last check; this is not a claim of phone reconnection acceptance.
+The Linux package passed isolated Electron startup/preload and offline npm install/update smoke checks. Commit `27440c00` is staged at `releases/107-27440c00-cloud-recovery-20261119/AppDir`; the stable launcher selects it for the next normal launch. The current desktop remains on `54a9c0ab` because it has active/pending chats. Installation hashes and the rollback target are recorded in the parent project’s `outputs/browser-crash-recovery-20261119/recovery-install.json`. The physical phone is offline in both Mobile CLI and Tailscale at the last check; this is not a claim of phone reconnection acceptance.
 
 The separate v157 candidate has resolved merge conflicts and passing Core/Codex suites, but its broader cloud regression, backend/Core composed acceptance and native packaging gates are separate. Do not describe this backport as the full v157 upgrade.

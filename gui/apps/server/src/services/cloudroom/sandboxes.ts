@@ -656,6 +656,9 @@ export class SandboxDirectory {
   reset(): void {
     this.accessGeneration++;
     this.views.clear();
+    this.wakes.clear();
+    this.wakeStarts.clear();
+    this.wakeHarnesses.clear();
     this.awake = new Map();
     this.quotaRecoveries.clear();
     this.awakeNext = 0;
