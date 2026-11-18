@@ -40,6 +40,7 @@ interface ControlLease {
   threadId: string;
   metadata: DesktopBrowserLease;
   tabs: Map<string, string>;
+  granted: Set<string>;
   timer: ReturnType<typeof setTimeout>;
   bridge: Awaited<ReturnType<typeof createDesktopBrowserCdpBridge>> | null;
   connection: { wsEndpoint: string; expiresAt: number } | null;
@@ -181,6 +182,12 @@ export function createDesktopBrowserBroker(args: {
   ): DesktopBrowserNativeTab {
     const tab = tabsFor(instance, threadId).find((tab) => tab.tabId === tabId);
     if (!tab) throw new Error("Browser tab is outside the requested thread");
+    return tab;
+  }
+
+  function requireAutomationTab(tab: DesktopBrowserNativeTab) {
+    if (tab.profile.kind !== "automation")
+      throw new Error("Agents cannot capture or control personal browser tabs");
     return tab;
   }
 
@@ -397,6 +404,8 @@ export function createDesktopBrowserBroker(args: {
       if (command.type === "desktop.browser.import_cookies") {
         if (!args.browserImport)
           throw new Error("Browser cookie import is unavailable");
+        if (command.profile.kind !== "personal")
+          throw new Error("Cookies can only be imported into the personal browser");
         return args.browserImport.importCookies(
           {
             sourceId: command.sourceId,
@@ -430,6 +439,9 @@ export function createDesktopBrowserBroker(args: {
           reveal(instance, command.threadId, command.tabId);
           return { ok: true };
         case "desktop.browser.close_tab": {
+          const all = args.manager.listTabs({ ...scope, threadId: null });
+          if (!all.some((tab) => tab.tabId === command.tabId))
+            return { ok: true };
           const tab = requireTab(instance, command.threadId, command.tabId);
           args.manager.closeTab({
             ...scope,
@@ -439,7 +451,9 @@ export function createDesktopBrowserBroker(args: {
           return { ok: true };
         }
         case "desktop.browser.capture_tab": {
-          const tab = requireTab(instance, command.threadId, command.tabId);
+          const tab = requireAutomationTab(
+            requireTab(instance, command.threadId, command.tabId),
+          );
           const capture = await args.manager.captureTab({
             ...scope,
             tabId: tab.tabId,
@@ -465,7 +479,9 @@ export function createDesktopBrowserBroker(args: {
             throw new Error("Browser lease must expire within one hour");
           const tabs = new Map<string, string>();
           for (const tabId of command.tabIds) {
-            const tab = requireTab(instance, command.threadId, tabId);
+            const tab = requireAutomationTab(
+              requireTab(instance, command.threadId, tabId),
+            );
             if (controlFor(instance, tabId))
               throw new Error("Browser tab already has a controller");
             tabs.set(tabId, tab.generation);
@@ -485,6 +501,7 @@ export function createDesktopBrowserBroker(args: {
             threadId: command.threadId,
             metadata,
             tabs,
+            granted: new Set(tabs.keys()),
             timer,
             bridge: null,
             connection: null,
@@ -495,6 +512,8 @@ export function createDesktopBrowserBroker(args: {
         case "desktop.browser.open_connection":
         case "desktop.browser.release_control": {
           const lease = leases.get(command.leaseId);
+          if (!lease && command.type === "desktop.browser.release_control")
+            return { ok: true };
           if (
             !lease ||
             lease.instance !== instance ||
@@ -506,8 +525,8 @@ export function createDesktopBrowserBroker(args: {
             return { ok: true };
           }
           if (
-            command.tabIds.length !== lease.tabs.size ||
-            command.tabIds.some((id) => !lease.tabs.has(id))
+            command.tabIds.length !== lease.granted.size ||
+            command.tabIds.some((id) => !lease.granted.has(id))
           )
             throw new Error("Connection tab set does not match the lease");
           return openConnection(lease);

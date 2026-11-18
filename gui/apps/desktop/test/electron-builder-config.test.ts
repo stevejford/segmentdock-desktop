@@ -484,7 +484,7 @@ describe("electron-builder signing config", () => {
         { recursive: true },
       );
       const result = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.3.0",
+        `--electron-version=${require("electron/package.json").version}`,
       ]);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
@@ -495,7 +495,7 @@ describe("electron-builder signing config", () => {
       );
       await writeFile(binaryPath, "invalid native binary");
       const invalidResult = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.3.0",
+        `--electron-version=${require("electron/package.json").version}`,
       ]);
       expect(invalidResult.exitCode).not.toBe(0);
       expect(invalidResult.stderr).toContain(binaryPath);

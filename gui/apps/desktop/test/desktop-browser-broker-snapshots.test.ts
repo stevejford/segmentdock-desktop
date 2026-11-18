@@ -103,7 +103,7 @@ describe("desktop browser broker snapshots", () => {
 
 describe("desktop browser broker window cleanup", () => {
   it.each([false, true])("releases a destroyed window with active lease: %s", async (withLease) => {
-    const tab = nativeTab("thread-tab", THREAD_ID);
+    const tab = { ...nativeTab("thread-tab", THREAD_ID), profile: { kind: "automation" as const, id: "cleanup" } };
     const manager: Pick<DesktopBrowserViewManager, "listTabs" | "subscribeAutomationTabs"> = {
       listTabs: () => [tab],
       subscribeAutomationTabs: () => () => undefined,

@@ -897,6 +897,7 @@ function requireFakeView(
 function createRendererRecoveryFixture(
   webContentsId: number,
   threadId = "thread-1",
+  profile: "personal" | "automation" = "personal",
 ) {
   const manager = createDesktopBrowserViewManager({
     partition: "persist:test",
@@ -905,13 +906,10 @@ function createRendererRecoveryFixture(
     contentBounds: { width: 700, height: 450 },
     webContentsId,
   });
-  attachBrowserTab({
-    manager,
-    hostWindow,
-    threadId,
-    tabId: "browser:a",
-    url: "https://example.com/original",
-  });
+  const tab = { threadId, tabId: "browser:a", url: "https://example.com/original" };
+  if (profile === "automation")
+    manager.createTab({ hostWindow, ...tab, profile: { kind: "automation", id: "agent" }, viewport: { width: 500, height: 350 } });
+  else attachBrowserTab({ manager, hostWindow, ...tab });
   return { manager, hostWindow, view: requireFakeView(0) };
 }
 
@@ -1420,6 +1418,7 @@ describe("DesktopBrowserViewManager", () => {
       const { manager, hostWindow } = createRendererRecoveryFixture(
         91,
         threadId,
+        "automation",
       );
       const broker = createDesktopBrowserBroker({
         manager,
@@ -1713,7 +1712,7 @@ describe("DesktopBrowserViewManager", () => {
   });
 
   it("revokes native debugger control synchronously on takeover and fences reconnect generations", async () => {
-    const { manager, hostWindow, view } = createRendererRecoveryFixture(91);
+    const { manager, hostWindow, view } = createRendererRecoveryFixture(91, "thread-1", "automation");
     const broker = createDesktopBrowserBroker({
       manager,
       product: "Chrome/test",
@@ -1881,6 +1880,52 @@ describe("DesktopBrowserViewManager", () => {
         .some((tab) => tab.tabId === first.tabId),
     ).toBe(false);
   });
+
+  it.each([
+    { attached: false, cdpFails: false, want: "native" },
+    { attached: true, cdpFails: false, want: "cdp" },
+    { attached: true, cdpFails: true, want: "native" },
+  ])(
+    "captures a controlled page with a fresh CDP frame before the composited one (%o)",
+    async ({ attached, cdpFails, want }) => {
+      const { manager, view } = createRendererRecoveryFixture(91);
+      const [tab] = manager.getAutomationTabs({
+        hostWebContentsId: 91,
+        threadId: "thread-1",
+      });
+      if (!tab) throw new Error("Expected native tab");
+      const nativeFrame = { ...electronMock.fakeCapturedImage };
+      const capture = vi
+        .spyOn(view.webContents, "capturePage")
+        .mockResolvedValue(nativeFrame);
+      const debuggerApi = view.webContents.debugger;
+      if (attached) debuggerApi.attach("1.3");
+      debuggerApi.sendCommand.mockImplementation(async () => {
+        if (cdpFails) throw new Error("cdp failed");
+        return { data: Buffer.from("jpeg").toString("base64") };
+      });
+      try {
+        await expect(captureDesktopBrowserPage(tab.webContents)).resolves.toBe(
+          want === "cdp" ? electronMock.fakeCapturedImage : nativeFrame,
+        );
+        expect(debuggerApi.sendCommand.mock.calls).toEqual(
+          attached
+            ? [
+                [
+                  "Page.captureScreenshot",
+                  { format: "png", captureBeyondViewport: false },
+                  undefined,
+                ],
+              ]
+            : [],
+        );
+        expect(debuggerApi.isAttached()).toBe(attached);
+      } finally {
+        capture.mockRestore();
+        manager.destroyAll();
+      }
+    },
+  );
 
   it("captures bounded hidden pages without focus and rejects a removed target during capture", async () => {
     const { manager, hostWindow, view } = createRendererRecoveryFixture(91);

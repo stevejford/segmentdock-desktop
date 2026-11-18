@@ -1,3 +1,4 @@
+import { runDaemonDisconnectRecovery } from "./daemon-disconnect-recovery.js";
 import { eq } from "drizzle-orm";
 import {
   closeSession,
@@ -159,18 +160,20 @@ export function handleDaemonSocketClosed(
   deps.hub.scheduleDaemonDisconnect(
     args.sessionId,
     DAEMON_DISCONNECT_GRACE_MS,
-    () =>
-      completeDaemonDisconnectGrace(deps, {
-        hostId: session.hostId,
-      }),
+    () => runDaemonDisconnectRecovery(deps, {
+      sessionId: args.sessionId,
+      activeWork: false,
+      work: () => completeDaemonDisconnectGrace(deps, { hostId: session.hostId }),
+    }),
   );
   deps.hub.scheduleDaemonActiveWorkDisconnect(
     args.sessionId,
     DAEMON_ACTIVE_WORK_DISCONNECT_GRACE_MS,
-    () =>
-      completeDaemonActiveWorkDisconnectGrace(deps, {
-        hostId: session.hostId,
-      }),
+    () => runDaemonDisconnectRecovery(deps, {
+      sessionId: args.sessionId,
+      activeWork: true,
+      work: () => completeDaemonActiveWorkDisconnectGrace(deps, { hostId: session.hostId }),
+    }),
   );
 }
 

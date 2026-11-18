@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { watchDesktopRendererCrashes } from "./desktop-crash-report.js";
 import { captureDesktopBrowserPage } from "./desktop-browser-capture.js";
 import {
   BrowserWindow,
@@ -604,6 +605,7 @@ export function createDesktopBrowserViewManager(
   ): void {
     const webContents = entry.webContents;
     const key = browserViewKey(hostWindow, tabId);
+    watchDesktopRendererCrashes(webContents, "browser-renderer");
 
     webContents.on("destroyed", () => {
       if (entries.get(key) === entry) {

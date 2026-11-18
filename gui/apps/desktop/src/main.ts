@@ -1,4 +1,5 @@
-import { applySegmentDockRuntime } from "./segmentdock-runtime.js";
+import { startDesktopCrashReports, watchDesktopRendererCrashes } from "./desktop-crash-report.js";
+import { applySegmentDockChromium, applySegmentDockRuntime } from "./segmentdock-runtime.js";
 import { randomUUID } from "node:crypto";
 import { accessSync, constants as fsConstants, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -2252,6 +2253,7 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
 }
 
 async function runDesktopApp(): Promise<void> {
+  applySegmentDockChromium({ commandLine: app.commandLine, env: process.env, platform: process.platform });
   if (app.isPackaged) {
     applySegmentDockRuntime(process.env, homedir());
     applyPackagedDesktopRuntimeEnv({ env: process.env, homeDir: homedir() });
@@ -2720,9 +2722,16 @@ async function runDesktopApp(): Promise<void> {
     );
   }
 
+  startDesktopCrashReports(
+    resolveDataDirFromEnv({ env: process.env, homeDir: homedir() }),
+    desktopVersion,
+    () => quitting,
+  );
   const browserWindowCreator: DesktopBrowserWindowCreator = {
     create(options) {
-      return new BrowserWindow(options);
+      const window = new BrowserWindow(options);
+      watchDesktopRendererCrashes(window.webContents, "app-renderer");
+      return window;
     },
   };
   logViewerPreloadPath = resolvedLogViewerPreloadPath;
