@@ -79,6 +79,9 @@ export type SessionSummary = {
 };
 
 const rejectionMessages: Record<string, string> = {
+  budget_admission_closed: "Cloud access is not approved for this workspace. Your prompt is saved. Check your Cloud plan or contact support, then retry.",
+  budget_allocation_window: "This workspace’s Cloud allocation has not started yet. Your prompt is saved.",
+  budget_allocation_expired: "This workspace’s Cloud allocation has expired. Your prompt is saved. Renew access, then retry.",
   cursor_auth_required: "Connect your Cursor account to use Cursor in Cloud. Your prompt is saved.",
   cursor_auth_unavailable: "Could not verify the cloud Cursor account. Check the connection and try again.",
   cursor_auth_busy: "Close Cursor sessions before changing the cloud login. Existing threads were not changed.",

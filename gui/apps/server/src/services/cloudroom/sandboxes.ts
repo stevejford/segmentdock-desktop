@@ -362,7 +362,7 @@ export class SandboxDirectory {
   private readonly wakeHarnesses = new Map<string, Awaited<ReturnType<typeof macHarnessVersions>>>();
   // After a failed wake, wait before asking again. Network and server errors retry every 2 s three times first;
   // then 5 s, doubling to 5 minutes. Delivery retries every tick otherwise.
-  private readonly backoff = new Map<string, { until: number; delay: number; tries: number }>();
+  private readonly backoff = new Map<string, { until: number; delay: number; tries: number; error: unknown }>();
   private uploaded = new Map<string, string>();
   /** Gets the threads automations started, from each awake check; the app shows the ones it doesn't have yet. */
   onRuns: (runs: AutomationRun[]) => void = () => {};
@@ -517,7 +517,10 @@ export class SandboxDirectory {
     if (view?.state === "awake" && view.origin && view.token) return { url: view.origin, token: view.token };
     if (!wake) return null;
     const waiting = this.backoff.get(thread);
-    if (waiting && Date.now() < waiting.until) throw new CloudroomConnectionError(`The cloud sandbox could not start. Retrying in ${Math.ceil((waiting.until - Date.now()) / 1000)} seconds.`);
+    if (waiting && Date.now() < waiting.until) {
+      if (waiting.error instanceof CloudroomError) throw waiting.error;
+      throw new CloudroomConnectionError(`The cloud sandbox could not start. Retrying in ${Math.ceil((waiting.until - Date.now()) / 1000)} seconds.`);
+    }
     let pending = this.wakes.get(thread);
     if (!pending) {
       this.wakeStarts.set(thread, Date.now());
@@ -538,7 +541,7 @@ export class SandboxDirectory {
         // A 4xx answer (say, usage limit) won't fix itself in 2 s, so it backs off at once.
         const quick = tries <= 3 && error instanceof CloudroomError && error.status === null;
         const delay = quick ? 2_000 : Math.min(Math.max(previous?.delay ?? 0, 2_500) * 2, 300_000);
-        this.backoff.set(thread, { until: Date.now() + delay, delay, tries });
+        this.backoff.set(thread, { until: Date.now() + delay, delay, tries, error });
         throw error;
       }).finally(() => this.wakes.delete(thread));
       this.wakes.set(thread, pending);
