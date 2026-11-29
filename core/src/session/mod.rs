@@ -557,6 +557,7 @@ pub struct Manager {
     cursor_models: catalog::CatalogSlot,
     opencode_models: catalog::CatalogSlot,
     antigravity_models: catalog::CatalogSlot,
+    omp_models: catalog::CatalogSlot,
     claude_probes: catalog::ClaudeProbes,
     codex_auth: runtime::auth::CodexAuth,
     claude_auth: Arc<runtime::claude_auth::ClaudeAuth>,
@@ -755,6 +756,7 @@ impl Manager {
             cursor_models: catalog::CatalogSlot::default(),
             opencode_models: catalog::CatalogSlot::default(),
             antigravity_models: catalog::CatalogSlot::default(),
+            omp_models: catalog::CatalogSlot::default(),
             claude_probes: catalog::ClaudeProbes::default(),
             codex_auth: runtime::auth::CodexAuth::default(),
             claude_auth: Arc::new(runtime::claude_auth::ClaudeAuth::default()),
@@ -1148,7 +1150,10 @@ impl Manager {
         reasoning: &str,
     ) -> Result<()> {
         let supported = match kind {
-            runtime::Kind::Codex | runtime::Kind::Claude | runtime::Kind::Cursor => {
+            runtime::Kind::Codex
+            | runtime::Kind::Claude
+            | runtime::Kind::Cursor
+            | runtime::Kind::Omp => {
                 let selected = model.unwrap_or(&self.config.harnesses[&kind].model);
                 self.reasoning_supported(kind, selected, reasoning).await?
             }
@@ -1325,7 +1330,8 @@ impl Manager {
             command: "start".into(),
             input,
             state: "accepted".into(),
-            model: Some(model.unwrap_or_else(|| self.config.harnesses[&kind].model.clone())),
+            model: Some(model.unwrap_or_else(|| self.config.harnesses[&kind].model.clone()))
+                .filter(|model| kind != runtime::Kind::Omp || model != "default"),
             provider: provider.or_else(|| self.config.harnesses[&kind].provider.clone()),
             workspace: Some(workspace),
             error: None,

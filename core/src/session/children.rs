@@ -139,13 +139,14 @@ impl Manager {
 }
 
 /// Harnesses a child sharing its parent's sandbox may run. Cursor and fx children run in sandboxes of their own.
-const CHILD_HARNESSES: [runtime::Kind; 11] = [
+const CHILD_HARNESSES: [runtime::Kind; 12] = [
     runtime::Kind::Codex,
     runtime::Kind::Claude,
     runtime::Kind::Pi,
     runtime::Kind::OpenCode,
     runtime::Kind::Hermes,
     runtime::Kind::Devin,
+    runtime::Kind::Omp,
     runtime::Kind::Droid,
     runtime::Kind::Kimi,
     runtime::Kind::Antigravity,

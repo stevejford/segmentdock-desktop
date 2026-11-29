@@ -79,6 +79,7 @@ fn model_format(kind: runtime::Kind) -> &'static str {
         runtime::Kind::Devin => {
             "Models are Devin's own names, e.g. `claude-opus-5-5-medium` or `adaptive`."
         }
+        runtime::Kind::Omp => "Models are native `provider/model` selectors.",
         runtime::Kind::Fx => "Models are AI Gateway IDs, e.g. `anthropic/claude-opus-5.5`.",
         _ => "Omit --model to use its default.",
     }
@@ -107,6 +108,7 @@ async fn models(
             | runtime::Kind::Cursor
             | runtime::Kind::OpenCode
             | runtime::Kind::Antigravity
+            | runtime::Kind::Omp
     ) {
         return Ok(Json(fallback()));
     }

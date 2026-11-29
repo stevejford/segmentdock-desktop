@@ -658,6 +658,8 @@ impl Adapter for Protocol {
                 );
                 chat_root(&self.home, &id, &path)?;
                 path
+            } else if self.flavor.harness == "omp" {
+                super::omp::native_path(&self.home, &id)?
             } else {
                 (self.flavor.native_path)(&self.home, &id)
             };
@@ -666,6 +668,18 @@ impl Adapter for Protocol {
             events.push(self.record("native_identity", json!({"id":id,"path":path})));
             if let Some(usage) = self.load_usage.take() {
                 events.push(self.record("usage", usage));
+            }
+        }
+        if self.flavor.harness == "omp" {
+            let options = if value["method"] == "session/update"
+                && value["params"]["sessionId"].as_str() == state.native.as_deref()
+            {
+                &value["params"]["update"]
+            } else {
+                &value["result"]
+            };
+            if let Some(model) = option_value(options, "model") {
+                state.model = Some(model.to_owned());
             }
         }
         if value["method"] == "session/update"

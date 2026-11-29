@@ -31,6 +31,7 @@ mod fx;
 mod hermes;
 mod kimi;
 pub(crate) mod linux;
+pub(crate) mod omp;
 mod openclaw;
 pub(crate) mod opencode;
 mod pi;
@@ -68,6 +69,7 @@ pub enum Kind {
     OpenCode,
     Hermes,
     Devin,
+    Omp,
     Droid,
     Kimi,
     Antigravity,
@@ -698,6 +700,12 @@ impl Handle {
                 None,
                 None,
             ),
+            Kind::Omp => (
+                omp::command(config, &profile)?,
+                Box::new(cursor::Protocol::new(&profile, resume.as_ref(), omp::OMP)),
+                None,
+                None,
+            ),
             Kind::Droid => (
                 droid::command(config, &profile)?,
                 Box::new(cursor::Protocol::new(
@@ -869,6 +877,7 @@ impl Handle {
                 | Kind::OpenCode
                 | Kind::Hermes
                 | Kind::Devin
+                | Kind::Omp
                 | Kind::Droid
                 | Kind::Kimi
                 | Kind::Antigravity
@@ -893,6 +902,7 @@ impl Handle {
             Kind::OpenCode => opencode::start(&startup).await,
             Kind::Hermes => hermes::start(&startup).await,
             Kind::Devin => devin::start(&startup).await,
+            Kind::Omp => omp::start(&startup).await,
             Kind::Droid => droid::start(&startup).await,
             Kind::Kimi => kimi::start(&startup).await,
             Kind::Antigravity => antigravity::start(&startup).await,
@@ -943,6 +953,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -969,6 +980,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -988,6 +1000,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::OpenClaw
@@ -1019,6 +1032,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -1111,6 +1125,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -1135,6 +1150,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -1152,6 +1168,7 @@ impl Handle {
             | Kind::OpenCode
             | Kind::Hermes
             | Kind::Devin
+            | Kind::Omp
             | Kind::Droid
             | Kind::Kimi
             | Kind::Antigravity
@@ -1204,6 +1221,7 @@ pub fn check_resume_history(
         Kind::OpenCode => return opencode::validate(profile, saved, identity),
         Kind::Hermes => return hermes::validate(profile, saved, identity),
         Kind::Devin => return devin::validate(profile, saved, identity),
+        Kind::Omp => return omp::validate(profile, saved, identity),
         Kind::Droid => return droid::validate(profile, saved, identity),
         Kind::Antigravity => return antigravity::validate(profile, saved, identity),
         Kind::Kimi => return kimi::validate(profile, saved, identity),
@@ -1250,6 +1268,7 @@ pub fn recover_records(
             hermes::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid)))
         }
         Kind::Devin => devin::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
+        Kind::Omp => omp::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
         Kind::Droid => droid::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
         Kind::Antigravity => {
             antigravity::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid)))
@@ -1328,6 +1347,7 @@ pub fn checkpoint(
         | Kind::OpenCode
         | Kind::Hermes
         | Kind::Devin
+        | Kind::Omp
         | Kind::Droid
         | Kind::Kimi
         | Kind::Antigravity

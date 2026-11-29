@@ -160,6 +160,11 @@ fn catalog_fingerprint(config: &Config, kind: runtime::Kind) -> u64 {
                 &config.account_home.join(".config/opencode/opencode.jsonc"),
             );
         }
+        runtime::Kind::Omp => {
+            for file in ["agent.db", "agent.db-wal", "config.yml", "models.json"] {
+                hash_file(&mut hasher, &profile.home.join(file));
+            }
+        }
         runtime::Kind::Antigravity => {
             hash_file(&mut hasher, &profile.home.join("cloudroom-api-key"));
             hash_file(&mut hasher, &profile.home.join("antigravity-oauth-token"));
@@ -234,6 +239,7 @@ impl Manager {
             runtime::Kind::Cursor => &self.cursor_models,
             runtime::Kind::OpenCode => &self.opencode_models,
             runtime::Kind::Antigravity => &self.antigravity_models,
+            runtime::Kind::Omp => &self.omp_models,
             _ => return None,
         })
     }
@@ -371,6 +377,10 @@ impl Manager {
                 runtime::opencode::list_models(&self.config, &self.storage).await,
                 None,
             ),
+            runtime::Kind::Omp => (
+                runtime::omp::models(&self.config, &self.storage).await,
+                None,
+            ),
             runtime::Kind::Antigravity => (
                 runtime::antigravity::models(&self.config, &self.storage).await,
                 None,
@@ -414,7 +424,10 @@ impl Manager {
             Err(_)
                 if matches!(
                     kind,
-                    runtime::Kind::Cursor | runtime::Kind::OpenCode | runtime::Kind::Antigravity
+                    runtime::Kind::Cursor
+                        | runtime::Kind::OpenCode
+                        | runtime::Kind::Antigravity
+                        | runtime::Kind::Omp
                 ) =>
             {
                 ("model catalog unavailable", true)
@@ -462,6 +475,7 @@ impl Manager {
                         | runtime::Kind::Cursor
                         | runtime::Kind::OpenCode
                         | runtime::Kind::Antigravity
+                        | runtime::Kind::Omp
                 ) {
                     let manager = Arc::clone(self);
                     probes.spawn(async move {
@@ -512,23 +526,26 @@ impl Manager {
                 | runtime::Kind::Droid
                 | runtime::Kind::Kimi
                 | runtime::Kind::Antigravity
+                | runtime::Kind::Omp
                 | runtime::Kind::OpenClaw
                 | runtime::Kind::AgentZero => {
                     let capabilities = runtime::cursor::capabilities(*kind);
                     for (key, value) in capabilities.as_object().unwrap() {
                         harness[key] = value.clone();
                     }
-                    harness["reasoning_levels"] = json!(match kind {
-                        runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS,
-                        runtime::Kind::Hermes => runtime::HERMES_REASONING_LEVELS,
-                        runtime::Kind::Devin => runtime::DEVIN_REASONING_LEVELS,
-                        runtime::Kind::Droid => runtime::DROID_REASONING_LEVELS,
-                        runtime::Kind::Kimi => runtime::KIMI_REASONING_LEVELS,
-                        runtime::Kind::Antigravity => runtime::antigravity::LEVELS,
-                        runtime::Kind::OpenClaw => runtime::OPENCLAW_REASONING_LEVELS,
-                        runtime::Kind::AgentZero => runtime::AGENT_ZERO_REASONING_LEVELS,
-                        _ => runtime::PI_REASONING_LEVELS,
-                    });
+                    if *kind != runtime::Kind::Omp {
+                        harness["reasoning_levels"] = json!(match kind {
+                            runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS,
+                            runtime::Kind::Hermes => runtime::HERMES_REASONING_LEVELS,
+                            runtime::Kind::Devin => runtime::DEVIN_REASONING_LEVELS,
+                            runtime::Kind::Droid => runtime::DROID_REASONING_LEVELS,
+                            runtime::Kind::Kimi => runtime::KIMI_REASONING_LEVELS,
+                            runtime::Kind::Antigravity => runtime::antigravity::LEVELS,
+                            runtime::Kind::OpenClaw => runtime::OPENCLAW_REASONING_LEVELS,
+                            runtime::Kind::AgentZero => runtime::AGENT_ZERO_REASONING_LEVELS,
+                            _ => runtime::PI_REASONING_LEVELS,
+                        });
+                    }
                     // Cursor and OpenCode open images from the attached path; fx gets them inline.
                     harness["attachments"] = json!({"images":true,"files":true});
                     harness["provider_selection"] = json!(false);
@@ -546,6 +563,7 @@ impl Manager {
                             runtime::Kind::Cursor
                                 | runtime::Kind::OpenCode
                                 | runtime::Kind::Antigravity
+                                | runtime::Kind::Omp
                         )
                     {
                         harness["models"] = catalogs.remove(kind).unwrap_or(Value::Null);
@@ -625,6 +643,7 @@ impl Manager {
                     | runtime::Kind::OpenCode
                     | runtime::Kind::Hermes
                     | runtime::Kind::Devin
+                    | runtime::Kind::Omp
                     | runtime::Kind::Droid
                     | runtime::Kind::Kimi
                     | runtime::Kind::OpenClaw
@@ -642,7 +661,10 @@ impl Manager {
             (session.harness, model)
         };
         let supported = match kind {
-            runtime::Kind::Codex | runtime::Kind::Claude | runtime::Kind::Cursor => {
+            runtime::Kind::Codex
+            | runtime::Kind::Claude
+            | runtime::Kind::Cursor
+            | runtime::Kind::Omp => {
                 let selected = model.ok_or(Error::Conflict("invalid model"))?;
                 self.reasoning_supported(kind, &selected, reasoning).await?
             }
