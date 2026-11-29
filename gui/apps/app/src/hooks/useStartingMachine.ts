@@ -33,9 +33,10 @@ export function agentExecutionTarget(
   target: "local" | "cloud",
   cloudPicked: boolean,
   providerId: string,
+  cloudAvailable = cloudCanRunHarness(providerId),
 ): "local" | "cloud" {
   return target === "cloud" && !cloudPicked && providerId !== "" &&
-    !cloudCanRunHarness(providerId)
+    !cloudAvailable
     ? "local"
     : target;
 }

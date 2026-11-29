@@ -691,7 +691,7 @@ export function ThreadDetailPromptArea({
     () => promptHistoryEntriesToDrafts(promptHistoryEntries),
     [promptHistoryEntries],
   );
-  const cloudModelCatalogs = useMemo(() => isCloud ? cloudAcpModelCatalogs(cloudConnection.data) : undefined, [isCloud, cloudConnection.data]);
+  const cloudModelCatalogs = useMemo(() => isCloud ? cloudAcpModelCatalogs(cloudConnection.data, true) : undefined, [isCloud, cloudConnection.data]);
   const {
     executionOptionsRouting,
     selectedProviderId,

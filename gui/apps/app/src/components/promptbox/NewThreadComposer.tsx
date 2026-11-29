@@ -773,7 +773,12 @@ export function NewThreadComposer({
       seed?.model === undefined ||
       seed?.reasoningLevel === undefined ||
       seed?.permissionMode === undefined);
-  const cloudModelCatalogs = useMemo(() => !cloudLocked && storedExecutionTarget === "cloud" ? cloudAcpModelCatalogs(cloudConnection.data) : undefined, [cloudLocked, storedExecutionTarget, cloudConnection.data]);
+  const cloudModelCatalogs = useMemo(
+    () => !cloudLocked && storedExecutionTarget === "cloud"
+      ? cloudAcpModelCatalogs(cloudConnection.data, cloudPicked)
+      : undefined,
+    [cloudLocked, storedExecutionTarget, cloudConnection.data, cloudPicked],
+  );
   const creationOptions = useThreadCreationOptions({
     modelCatalogs: cloudModelCatalogs,
     scope: selectionScope,
@@ -828,7 +833,12 @@ export function NewThreadComposer({
   } = creationOptions;
   const executionTarget = cloudLocked
     ? "local"
-    : agentExecutionTarget(storedExecutionTarget, cloudPicked, selectedProviderId);
+    : agentExecutionTarget(
+        storedExecutionTarget,
+        cloudPicked,
+        selectedProviderId,
+        selectedProviderId === "acp-antigravity" ? Boolean(cloudModelCatalogs?.[selectedProviderId]?.length) : undefined,
+      );
   useEffect(() => {
     if (executionTarget !== "cloud" || !cloudConnection.data?.ready) return;
     const select = () => void fetchWithAppSurface("/api/v1/cloudroom/account/project", {

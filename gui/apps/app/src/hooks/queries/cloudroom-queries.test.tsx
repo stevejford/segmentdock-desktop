@@ -1,3 +1,4 @@
+import { agentExecutionTarget } from "../useStartingMachine";
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -97,4 +98,15 @@ it("uses the Cloud Antigravity catalog and requires Antigravity compaction suppo
   expect(cloudReasoningLevels(status, "acp-antigravity", "gemini-4-neon")).toEqual(["high", "xhigh"]);
   expect(cloudFeatureSupported(status, "acp-antigravity", "compact")).toBe(true);
   expect(cloudFeatureSupported({ ...status, harnesses: [] }, "acp-antigravity", "compact")).toBe(false);
+});
+
+it("keeps Antigravity local when Cloud is only the default and offers no models", () => {
+  const provider = "acp-antigravity";
+  const defaultCatalog = cloudAcpModelCatalogs(undefined);
+  const explicitCatalog = cloudAcpModelCatalogs(undefined, true);
+  expect(defaultCatalog[provider]).toBeUndefined();
+  expect(explicitCatalog[provider]).toBeNull();
+  expect(agentExecutionTarget("cloud", false, provider, false)).toBe("local");
+  expect(agentExecutionTarget("cloud", false, provider, true)).toBe("cloud");
+  expect(agentExecutionTarget("cloud", true, provider, false)).toBe("cloud");
 });

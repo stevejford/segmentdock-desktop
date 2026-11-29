@@ -72,10 +72,14 @@ function cloudAcpModels(
   });
 }
 
-export function cloudAcpModelCatalogs(status: z.infer<typeof cloudroomStatusSchema> | undefined) {
+export function cloudAcpModelCatalogs(
+  status: z.infer<typeof cloudroomStatusSchema> | undefined,
+  explicitCloud = false,
+) {
+  const antigravity = cloudAcpModels(status, "acp-antigravity");
   return {
     "acp-omp": cloudAcpModels(status, "acp-omp"),
-    "acp-antigravity": cloudAcpModels(status, "acp-antigravity"),
+    ...(explicitCloud || antigravity?.length ? { "acp-antigravity": antigravity } : {}),
   };
 }
 
