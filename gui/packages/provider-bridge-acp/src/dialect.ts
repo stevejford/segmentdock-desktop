@@ -339,14 +339,37 @@ const OMP_COMPACTION_FAILURE_PATTERN = /\bcompaction failed\b/i;
 const OMP_COMPACTION_NOOP_PATTERN =
   /\b(?:nothing to compact|already compacted)\b/i;
 
+const ANTIGRAVITY_COMPACTION_NOOP_PATTERN =
+  /\b(?:nothing to compact|no (?:conversation |prior |previous )?history to compact|no messages to compact)\b/iu;
+const ANTIGRAVITY_COMPACTION_FAILURE_PATTERN =
+  /\b(?:not compacted|compaction failed)\b/iu;
+
+export function isAntigravityQuotaReply(reply: string): boolean {
+  return /^(?:⚠\s*)?(?:Individual|Third-party) quota reached\.?(?:\s+Please (?:switch to Gemini models or )?upgrade your subscription to increase your limits\.)?(?:\s+Resets in (?:\d+[dhms]\s*)+\.?)?$/u.test(
+    reply.trim(),
+  );
+}
+
 export function compactionOutcomeForEndTurn(
   dialect: AcpDialect,
   agentMessage: string,
 ): AcpCompactionOutcome {
+  const text = agentMessage.trim();
+  if (dialect.id === "antigravity") {
+    if (
+      isAntigravityQuotaReply(text) ||
+      ANTIGRAVITY_COMPACTION_FAILURE_PATTERN.test(text)
+    ) {
+      return { status: "failed", error: text };
+    }
+    if (ANTIGRAVITY_COMPACTION_NOOP_PATTERN.test(text)) {
+      return { status: "skipped", detail: text };
+    }
+    return { status: "completed" };
+  }
   if (dialect.id !== "omp") {
     return { status: "completed" };
   }
-  const text = agentMessage.trim();
   if (!OMP_COMPACTION_FAILURE_PATTERN.test(text)) {
     return { status: "completed" };
   }
@@ -429,12 +452,28 @@ export const FX_ACP_DIALECT: AcpDialect = {
   isBusySession: (message) => message.includes("Session is busy"),
 };
 
+const ANTIGRAVITY_ACP_DIALECT: AcpDialect = { id: "antigravity" };
+
+export function isAntigravityAgent(
+  command: string,
+  dialectId?: string,
+): boolean {
+  const executable = command.split(/[\\/]/u).at(-1) ?? "";
+  return (
+    dialectId === "antigravity" ||
+    /^(?:agy|agy_acp_server|agy_cli_(?:linux|darwin|windows)_(?:x64|arm64))(?:\.exe|\.par)?$/iu.test(
+      executable,
+    )
+  );
+}
+
 const DIALECTS_BY_ID: ReadonlyMap<string, AcpDialect> = new Map([
   [CURSOR_ACP_DIALECT.id, CURSOR_ACP_DIALECT],
   [GROK_ACP_DIALECT.id, GROK_ACP_DIALECT],
   [FX_ACP_DIALECT.id, FX_ACP_DIALECT],
   [OMP_ACP_DIALECT.id, OMP_ACP_DIALECT],
   [OPENCODE_ACP_DIALECT.id, OPENCODE_ACP_DIALECT],
+  [ANTIGRAVITY_ACP_DIALECT.id, ANTIGRAVITY_ACP_DIALECT],
 ]);
 
 const DIALECT_IDS_BY_COMMAND: Readonly<Record<string, string>> = {
@@ -452,6 +491,7 @@ export function resolveAcpDialect(launch: {
   if (launch.dialectId !== undefined) {
     return DIALECTS_BY_ID.get(launch.dialectId) ?? GENERIC_ACP_DIALECT;
   }
+  if (isAntigravityAgent(launch.command)) return ANTIGRAVITY_ACP_DIALECT;
   const byCommand = DIALECT_IDS_BY_COMMAND[basename(launch.command)];
   return byCommand === undefined
     ? GENERIC_ACP_DIALECT
