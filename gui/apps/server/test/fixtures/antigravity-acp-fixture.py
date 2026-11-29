@@ -31,6 +31,13 @@ for line in sys.stdin:
         text = "".join(part.get("text", "") for part in frame["params"]["prompt"])
         if text == "/compact":
             update(sessionUpdate="usage_update", used=128, size=524288)
+        elif "structured quota fixture" in text:
+            send({"id": frame["id"], "error": {
+                "code": -32000,
+                "message": "Authentication required",
+                "data": {"details": "RESOURCE_EXHAUSTED (code 429). Resets in 45m."},
+            }})
+            continue
         elif "quota fixture" in text:
             update(sessionUpdate="agent_message_chunk", content={
                 "type": "text", "text": "⚠ Individual quota reached. Resets in 45m."

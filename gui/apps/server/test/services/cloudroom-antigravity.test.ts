@@ -13,8 +13,9 @@ import { cloudroom } from "../../src/services/cloudroom/commands.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
 
 const binary = process.env.SEGMENTDOCK_TEST_CORE_BINARY;
+const structuredQuota = process.env.SEGMENTDOCK_TEST_CORE_STRUCTURED_QUOTA === "1";
 
-it.skipIf(!binary)("projects live Antigravity context and native compaction from a real Core", async () => {
+it.skipIf(!binary)("projects live Antigravity context, native compaction, and quota from a real Core", async () => {
   const app = await createTestAppHarness();
   const service = cloudroom(app.deps);
   const root = await mkdtemp(join(tmpdir(), "segmentdock-cloud-antigravity-"));
@@ -90,7 +91,7 @@ it.skipIf(!binary)("projects live Antigravity context and native compaction from
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ requestId: "cloud-neon-limit", mode: "auto",
-        input: [{ type: "text", text: "quota fixture", mentions: [] }] }),
+        input: [{ type: "text", text: structuredQuota ? "structured quota fixture" : "quota fixture", mentions: [] }] }),
     });
     expect(limited.ok, await limited.clone().text()).toBe(true);
     await expect.poll(() => timeline().find(event => event.type === "system/error" && event.message === "Antigravity usage limit"))
