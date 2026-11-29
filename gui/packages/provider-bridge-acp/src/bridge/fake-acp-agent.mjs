@@ -422,6 +422,13 @@ async function handlePrompt(message) {
     );
   }
 
+  const promptError = process.env.FAKE_ACP_PROMPT_RPC_ERROR;
+  if (promptError !== undefined && text === "fail once") {
+    activePromptId = null;
+    send({ jsonrpc: "2.0", id: message.id, error: JSON.parse(promptError) });
+    return;
+  }
+
   if (process.env.FAKE_ACP_PROMPT_ERROR === "1") {
     activePromptId = null;
     send({
@@ -429,6 +436,20 @@ async function handlePrompt(message) {
       id: message.id,
       error: { code: -32000, message: "Fake prompt failure" },
     });
+    return;
+  }
+
+  const reply = process.env.FAKE_ACP_PROMPT_REPLY;
+  if (reply !== undefined) {
+    const split = Math.floor(reply.length / 2);
+    notifyUpdate(messageChunk(reply.slice(0, split)));
+    notifyUpdate(messageChunk(reply.slice(split)));
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: { stopReason: "end_turn" },
+    });
+    activePromptId = null;
     return;
   }
 
@@ -638,6 +659,15 @@ async function handleMessage(message) {
       }
       if (exitOnSessionNew !== undefined) {
         process.exit(Number(exitOnSessionNew));
+      }
+      const sessionNewRpcError = process.env.FAKE_ACP_SESSION_NEW_RPC_ERROR;
+      if (sessionNewRpcError !== undefined) {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: JSON.parse(sessionNewRpcError),
+        });
+        return;
       }
       if (sessionNewError !== undefined) {
         send({
