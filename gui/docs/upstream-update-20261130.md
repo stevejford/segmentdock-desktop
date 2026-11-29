@@ -26,4 +26,6 @@ The private SegmentDock repository now has the local ACP changes in [pull reques
 
 The dedicated hosted backport at `05c6628` starts from the deployed Core revision `0be07e0`. A disposable image verified health, the existing provider list, both Codex quota-recovery capabilities, and Antigravity discovery together. The SegmentDock server integration passed against this Core for live Neon context, compaction, the plain quota banner and the structured ACP authentication error with a nested HTTP 429 and reset detail.
 
+All 24 Codex startup recovery, delegation, and OMP HTTP regressions passed against both the deployed binary and the hosted backport after supplying Node in the disposable test agents' PATH. The built hosted backport also returned the expected sign-in-required error for a signed-out Antigravity profile.
+
 The official Antigravity CLI emitted a Google authorization URL and code prompt in the isolated image. Hosted Google sign-in and credential provisioning still require a decision on whether the credential belongs to the Cloud account or to each sandbox. Production remains on its current image.
