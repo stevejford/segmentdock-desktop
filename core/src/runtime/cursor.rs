@@ -907,6 +907,11 @@ impl Adapter for Protocol {
                     if let Some(error) = quota {
                         return error;
                     }
+                    if self.flavor.harness == "antigravity"
+                        && let Some(error) = super::antigravity::rpc_limit_error(&value["error"])
+                    {
+                        return error;
+                    }
                     match (stop, value["error"]["message"].as_str()) {
                         (Some(stop), _) => format!("{} stopped the turn: {stop}", self.flavor.name),
                         (None, Some(message))
@@ -971,6 +976,23 @@ impl Adapter for Protocol {
         Some((
             id,
             if let Some(error) = value.get("error") {
+                if self.flavor.harness == "antigravity" {
+                    if let Some(message) = super::antigravity::rpc_limit_error(error) {
+                        return Some((id, Err(invalid(&message))));
+                    }
+                    if error["message"]
+                        .as_str()
+                        .is_some_and(|message| message.starts_with("Authentication required"))
+                    {
+                        return Some((
+                            id,
+                            Err(io::Error::new(
+                                io::ErrorKind::PermissionDenied,
+                                super::antigravity::SIGN_IN,
+                            )),
+                        ));
+                    }
+                }
                 Err(invalid(&format!(
                     "{} rejected the operation (code {}): {}",
                     self.flavor.name,

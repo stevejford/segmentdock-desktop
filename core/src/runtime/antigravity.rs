@@ -108,6 +108,53 @@ pub(super) fn quota_error(reply: &str) -> Option<String> {
     ))
 }
 
+pub(super) fn rpc_limit_error(error: &serde_json::Value) -> Option<String> {
+    let outer = error["message"].as_str().unwrap_or_default();
+    let data = &error["data"];
+    let detail = data
+        .as_str()
+        .or_else(|| data["details"].as_str())
+        .or_else(|| data["message"].as_str())
+        .or_else(|| data["error"].as_str());
+    let text = detail
+        .filter(|detail| !detail.trim().is_empty())
+        .unwrap_or(outer);
+    let text = text
+        .strip_prefix("Authentication required: ")
+        .unwrap_or(text);
+    let lower = text.to_ascii_lowercase();
+    if [
+        "context window",
+        "context length",
+        "context limit",
+        "context_window_exceeded",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        return Some(format!("Antigravity context limit: {text}"));
+    }
+    let rate_limited = error["code"] == 429
+        || data["code"] == 429
+        || [
+            "resource_exhausted",
+            "http 429",
+            "code 429",
+            "rate limit",
+            "too many requests",
+            "quota reached",
+            "quota exhausted",
+            "quota exceeded",
+            "credits balance is too low",
+            "out of credits",
+            "out of ai credits",
+            "insufficient credits",
+        ]
+        .iter()
+        .any(|marker| lower.contains(marker));
+    rate_limited.then(|| format!("{QUOTA_USED_UP} Antigravity said: {text}"))
+}
+
 /// Real `agy acp` compaction ends silently (`end_turn`, no text). A quota notice or an empty-chat reply means nothing
 /// was compacted.
 pub(super) fn compaction_rejected(reply: &str) -> bool {
@@ -196,15 +243,7 @@ pub(super) async fn start(handle: &Handle) -> io::Result<String> {
         }
         None => "session/new",
     };
-    let (id, mut session) = cursor::attach(handle, "Antigravity", method, params)
-        .await
-        .map_err(|e| {
-            if e.to_string().contains("Authentication required") {
-                io::Error::new(io::ErrorKind::PermissionDenied, SIGN_IN)
-            } else {
-                e
-            }
-        })?;
+    let (id, mut session) = cursor::attach(handle, "Antigravity", method, params).await?;
     *handle.acp_config.lock().unwrap() = session.clone();
     let model = handle.profile.model.as_str();
     if model != "default" && cursor::option_value(&session, "model") != Some(model) {
@@ -477,6 +516,27 @@ mod tests {
             panic!("the turn did not end")
         };
         (status, error.unwrap_or_default(), limit)
+    }
+
+    #[test]
+    fn rpc_error_distinguishes_limits_from_sign_in() {
+        for error in [
+            json!({"code":-32000,"message":"Authentication required","data":{"details":"RESOURCE_EXHAUSTED (code 429). Resets in 45m."}}),
+            json!({"code":429,"message":"Too many requests"}),
+            json!({"code":-32000,"message":"Authentication required","data":"AI credits balance is too low."}),
+        ] {
+            let summary = super::rpc_limit_error(&error).unwrap();
+            assert!(summary.starts_with(super::QUOTA_USED_UP));
+            assert!(!summary.contains("Authentication required"));
+        }
+        let context = json!({"code":-32000,"message":"Authentication required","data":{"message":"The context window quota exceeded."}});
+        assert_eq!(
+            super::rpc_limit_error(&context).as_deref(),
+            Some("Antigravity context limit: The context window quota exceeded.")
+        );
+        for message in ["Authentication required", "Agent connection closed"] {
+            assert!(super::rpc_limit_error(&json!({"code":-32000,"message":message})).is_none());
+        }
     }
 
     #[test]
