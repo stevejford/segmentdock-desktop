@@ -368,7 +368,7 @@ async function runWhileFollowUpShortcutSending(
 }
 
 import { showCloudSignIn, useCloudLocked } from "@/hooks/useCloudLocked";
-import { useCloudroomThread, useSetCloudReasoning, useCloudroomThreadWorkspace, useCloudroomConnection, useRetryCloudStart, useTeleportThread, useTeleportLocal, useTeleportDirection, cloudroomRequestId, clearCloudroomRequestId, cloudReasoningLevels, cloudServiceTierSupported, cloudFeatureSupported, cloudCanRunHarness, cloudOmpCatalog } from "@/hooks/queries/cloudroom-queries";
+import { useCloudroomThread, useSetCloudReasoning, useCloudroomThreadWorkspace, useCloudroomConnection, useRetryCloudStart, useTeleportThread, useTeleportLocal, useTeleportDirection, cloudroomRequestId, clearCloudroomRequestId, cloudReasoningLevels, cloudServiceTierSupported, cloudFeatureSupported, cloudCanRunHarness, cloudAcpModelCatalogs } from "@/hooks/queries/cloudroom-queries";
 import { reasoningLevelSchema } from "@cloudroom/domain";
 import { reasoningLevelLabel } from "@/lib/reasoning-labels";
 import { useCopyCommand } from "@/hooks/useCopyCommand";
@@ -691,7 +691,7 @@ export function ThreadDetailPromptArea({
     () => promptHistoryEntriesToDrafts(promptHistoryEntries),
     [promptHistoryEntries],
   );
-  const ompCloudCatalog = useMemo(() => isCloud ? cloudOmpCatalog(cloudConnection.data) : undefined, [isCloud, cloudConnection.data]);
+  const cloudModelCatalogs = useMemo(() => isCloud ? cloudAcpModelCatalogs(cloudConnection.data) : undefined, [isCloud, cloudConnection.data]);
   const {
     executionOptionsRouting,
     selectedProviderId,
@@ -721,7 +721,7 @@ export function ThreadDetailPromptArea({
     serviceTierFastLabel,
     executionInputSources,
   } = useThreadCreationOptions({
-    modelCatalog: ompCloudCatalog,
+    modelCatalogs: cloudModelCatalogs,
     enabled: thread.archivedAt === null,
     environmentId: thread.environmentId ?? undefined,
     environmentHostId,

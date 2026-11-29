@@ -30,7 +30,7 @@ export type ScopedExecutionInputSources =
 
 export interface UsePromptModelReasoningOptions {
   enabled?: boolean;
-  modelCatalog?: { providerId: string; models: AvailableModel[] | null };
+  modelCatalogs?: Readonly<Record<string, AvailableModel[] | null>>;
   environmentId?: string;
   environmentHostId?: string;
   scope?: ThreadCreationOptionsScope;

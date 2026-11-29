@@ -223,7 +223,7 @@ export function useThreadCreationOptions(
 ): UseThreadCreationOptionsResult<ScopedExecutionInputSources> {
   const {
     enabled = true,
-    modelCatalog,
+    modelCatalogs,
     environmentId,
     environmentHostId,
     initialEnvironmentSelectionValue,
@@ -399,7 +399,8 @@ export function useThreadCreationOptions(
     }
     return providers[0]?.id ?? "";
   }, [providers, rawSelectedProviderId]);
-  const externalCatalog = modelCatalog?.providerId === effectiveProviderId ? modelCatalog : undefined;
+  const externalModels = modelCatalogs?.[effectiveProviderId];
+  const externalCatalog = useMemo(() => externalModels === undefined ? undefined : { models: externalModels }, [externalModels]);
   const catalogModels = externalCatalog ? externalCatalog.models ?? EMPTY_MODELS : executionOptionsQuery.data?.models ?? EMPTY_MODELS;
   const selectedOnlyModels = externalCatalog ? EMPTY_MODELS : executionOptionsQuery.data?.selectedOnlyModels ?? EMPTY_MODELS;
   const isLoadingModels = externalCatalog

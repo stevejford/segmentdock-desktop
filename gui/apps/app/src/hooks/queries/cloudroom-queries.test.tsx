@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
-import { cloudOmpCatalog, cloudCanRunHarness, cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace, useCloudroomThread } from "./cloudroom-queries";
+import { cloudAcpModelCatalogs, cloudCanRunHarness, cloudFeatureSupported, cloudReasoningLevels, cloudroomStatusSchema, useCloudroomThreadWorkspace, useCloudroomThread } from "./cloudroom-queries";
 
 vi.mock("@/lib/sdk", () => ({ sdk: { cloudroom: { threadWorkspace: vi.fn() } } }));
 const clients: QueryClient[] = [];
@@ -74,11 +74,27 @@ it("keeps OMP selectors exact and treats missing or null Cloud discovery as unav
   const status = cloudroomStatusSchema.parse({ ...base, harnesses: [{ id: "omp", reasoning_levels: ["high"], models: [{ model: "provider/model", reasoning_levels: ["none", "high"] }] }] });
   expect(cloudCanRunHarness("acp-omp")).toBe(true);
   expect(cloudCanRunHarness("acp-grok")).toBe(false);
-  expect(cloudOmpCatalog(status).models).toMatchObject([{ model: "provider/model", supportedReasoningEfforts: [{ reasoningEffort: "none" }, { reasoningEffort: "high" }] }]);
+  expect(cloudAcpModelCatalogs(status)["acp-omp"]).toMatchObject([{ model: "provider/model", supportedReasoningEfforts: [{ reasoningEffort: "none" }, { reasoningEffort: "high" }] }]);
   expect(cloudReasoningLevels(status, "acp-omp", "provider/model")).toEqual(["none", "high"]);
   expect(cloudReasoningLevels(status, "acp-omp", "model")).toEqual([]);
   for (const harnesses of [[], null, [{ id: "omp", reasoning_levels: ["high"], models: null }]]) {
-    expect(cloudOmpCatalog(cloudroomStatusSchema.parse({ ...base, harnesses })).models).toBeNull();
+    expect(cloudAcpModelCatalogs(cloudroomStatusSchema.parse({ ...base, harnesses }))["acp-omp"]).toBeNull();
   }
-  expect(cloudOmpCatalog(cloudroomStatusSchema.parse({ ...base, harnesses: [{ id: "omp", reasoning_levels: [], models: [] }] })).models).toEqual([]);
+  expect(cloudAcpModelCatalogs(cloudroomStatusSchema.parse({ ...base, harnesses: [{ id: "omp", reasoning_levels: [], models: [] }] }))["acp-omp"]).toEqual([]);
+});
+
+it("uses the Cloud Antigravity catalog and requires Antigravity compaction support", () => {
+  const status = cloudroomStatusSchema.parse({
+    ready: true, projectId: null, repository: "/code", model: null, error: null, compact: true,
+    harnesses: [
+      { id: "omp", reasoning_levels: ["high"], models: [{ model: "other/model", reasoning_levels: ["high"] }] },
+      { id: "antigravity", compact: true, reasoning_levels: ["high"], models: [{ model: "gemini-4-neon", reasoning_levels: ["high", "xhigh"] }] },
+    ],
+  });
+  expect(cloudCanRunHarness("acp-antigravity")).toBe(true);
+  expect(cloudAcpModelCatalogs(status)["acp-antigravity"]).toMatchObject([{ model: "gemini-4-neon" }]);
+  expect(cloudAcpModelCatalogs(status)["acp-omp"]).toMatchObject([{ model: "other/model" }]);
+  expect(cloudReasoningLevels(status, "acp-antigravity", "gemini-4-neon")).toEqual(["high", "xhigh"]);
+  expect(cloudFeatureSupported(status, "acp-antigravity", "compact")).toBe(true);
+  expect(cloudFeatureSupported({ ...status, harnesses: [] }, "acp-antigravity", "compact")).toBe(false);
 });

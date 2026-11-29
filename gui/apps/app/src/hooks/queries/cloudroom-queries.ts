@@ -46,16 +46,19 @@ export const cloudroomStatusSchema = z.object({
   })).nullable().default([]),
 });
 
-const CORE_HARNESS_IDS: Record<string, string> = { "acp-cursor": "cursor", "acp-fx": "fx", "acp-opencode": "opencode", "acp-hermes-agent": "hermes", "acp-devin": "devin", "acp-omp": "omp" };
+const CORE_HARNESS_IDS: Record<string, string> = { "acp-cursor": "cursor", "acp-fx": "fx", "acp-opencode": "opencode", "acp-hermes-agent": "hermes", "acp-devin": "devin", "acp-omp": "omp", "acp-antigravity": "antigravity" };
 
 export function cloudHarness(status: z.infer<typeof cloudroomStatusSchema> | undefined, harness: string | undefined) {
   const id = harness === undefined ? undefined : (CORE_HARNESS_IDS[harness] ?? harness);
   return status?.harnesses?.find((item) => item.id === id);
 }
 
-export function cloudOmpCatalog(status: z.infer<typeof cloudroomStatusSchema> | undefined): { providerId: string; models: AvailableModel[] | null } {
-  const offered = status?.ready ? cloudHarness(status, "acp-omp")?.models : undefined;
-  return { providerId: "acp-omp", models: offered == null ? null : offered.map((item, index) => {
+function cloudAcpModels(
+  status: z.infer<typeof cloudroomStatusSchema> | undefined,
+  providerId: string,
+): AvailableModel[] | null {
+  const offered = status?.ready ? cloudHarness(status, providerId)?.models : undefined;
+  return offered == null ? null : offered.map((item, index) => {
     const levels = item.reasoning_levels.flatMap(level => {
       const parsed = reasoningLevelSchema.safeParse(level);
       return parsed.success ? [parsed.data] : [];
@@ -66,10 +69,17 @@ export function cloudOmpCatalog(status: z.infer<typeof cloudroomStatusSchema> | 
       defaultReasoningEffort: levels.includes("medium") ? "medium" : levels[0] ?? "none",
       isDefault: index === 0,
     };
-  }) };
+  });
 }
 
-const CLOUD_HARNESS_IDS = new Set(["claude-code", "codex", "pi", "fx", "opencode", "hermes", "devin", "omp"]);
+export function cloudAcpModelCatalogs(status: z.infer<typeof cloudroomStatusSchema> | undefined) {
+  return {
+    "acp-omp": cloudAcpModels(status, "acp-omp"),
+    "acp-antigravity": cloudAcpModels(status, "acp-antigravity"),
+  };
+}
+
+const CLOUD_HARNESS_IDS = new Set(["claude-code", "codex", "pi", "fx", "opencode", "hermes", "devin", "omp", "antigravity"]);
 export function cloudCanRunHarness(harness: string): boolean {
   return CLOUD_HARNESS_IDS.has(CORE_HARNESS_IDS[harness] ?? harness);
 }
@@ -79,7 +89,7 @@ export function cloudCatalogKnown(status: z.infer<typeof cloudroomStatusSchema> 
   return status?.ready === true && status.harnesses !== null;
 }
 
-const HARNESS_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi", cursor: "Cursor", fx: "fx", opencode: "opencode", hermes: "Hermes Agent", devin: "Devin", omp: "omp" };
+const HARNESS_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi", cursor: "Cursor", fx: "fx", opencode: "opencode", hermes: "Hermes Agent", devin: "Devin", omp: "omp", antigravity: "Antigravity" };
 export function cloudHarnessNames(status: z.infer<typeof cloudroomStatusSchema> | undefined): string {
   // Cursor stays off in Cloud (ADR 0161), even where a sandbox still has it.
   return (status?.harnesses ?? []).filter((item) => item.id !== "cursor").map((item) => HARNESS_NAMES[item.id] ?? item.id).join(", ") || "none";
@@ -100,7 +110,7 @@ export function cloudReasoningLevels(status: z.infer<typeof cloudroomStatusSchem
 }
 export function cloudFeatureSupported(status: z.infer<typeof cloudroomStatusSchema> | undefined, harness: string, feature: "steer" | "compact" | "rewind"): boolean {
   const profile = cloudHarness(status, harness);
-  return status?.[feature] === true && profile?.[feature] !== false;
+  return status?.[feature] === true && (harness === "acp-antigravity" ? profile?.[feature] === true : profile?.[feature] !== false);
 }
 const threadStatusSchema = z.object({ authRequired: z.boolean().default(false), starting: z.boolean().default(false), sessionId: z.string().nullable(), paused: z.boolean(), failedStart: z.boolean().default(false), model: z.string(), reasoning: reasoningLevelSchema, serviceTier: serviceTierSchema.default("default"), error: z.string().nullable(), reconnecting: z.boolean().default(false), usageLimit: z.boolean().default(false), cloudAccessIssue: z.enum(["setup", "usage", "capacity", "recovery", "unavailable"]).nullable().optional().catch(null), diskFull: z.boolean().default(false), pendingDelivery: z.number(), quotaRecovery: cloudQuotaRecoverySchema.nullable().optional().catch(null) }).nullable();
 

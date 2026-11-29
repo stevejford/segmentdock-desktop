@@ -7,3 +7,11 @@ This backport brings over Antigravity's native local compaction outcomes and com
 SegmentDock uses its own integrated Cloud backend. Use Cloudroom v176 as a source for fixes. For live Antigravity context reporting and Cloud compaction, compare the upstream event and command paths with SegmentDock's backend and port the pieces that fit its protocol. Validate the desktop and SegmentDock's Cloud backend together in staging, including existing account routing, admission, and recovery. The verified ACP backport covers local threads.
 
 [Cloudroom v176 release](https://github.com/davidondrej/cloudroom/releases/tag/gui-v176)
+
+## SegmentDock Cloud compatibility candidate
+
+The desktop now accepts Antigravity when the connected Core advertises the harness and an exact model catalog. It uses that catalog for model and effort selection and checks the awake sandbox again before launching. Cloud compaction requires the Antigravity capability. Core usage records update the context meter during a turn, and the quota failure is shown with its original reset detail.
+
+An isolated test used the published Core 0.1.133 Linux release with a synthetic ACP agent and temporary SegmentDock database. It exercised the thread creation, prompt and compaction API, observed live context before turn completion, verified the lower post-compaction count, and checked the usage-limit message. Eight catalog-gate tests cover OMP and Antigravity. The 36 app tests and 54 combined app, server and desktop build/typecheck tasks passed.
+
+The live SegmentDock Cloud catalog currently includes OMP and does not advertise Antigravity. Its custom Core has OMP, provider-catalog, delegation and Codex startup recovery changes that cannot be applied mechanically to v176. Keep those behaviors under regression tests before replacing the hosted Core. A second desktop merge preview, using a separate snapshot of tracked v157 integration changes, reduced the v176 conflicts to 56. That snapshot excludes the original worktree's untracked files. No hosted containers, accounts or billing policies were changed.
