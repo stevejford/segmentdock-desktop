@@ -136,6 +136,37 @@ export function registerCloudCommands(program: Command, getUrl: () => string): v
     const status = await createCliBbSdk(getUrl()).cloudroom.status();
     if (!outputJson(options, status)) console.log(`${status.account?.email ?? "Signed out"}\n${status.signingIn ? "Waiting for browser confirmation" : status.ready ? "Cloud connected" : status.error ?? "Cloud unavailable"}${status.signInError ? `\n${status.signInError}` : ""}`);
   }));
+  const google = group.command("google-cloud").description("Connect a billed Google Cloud project for hosted Gemini 4 Neon");
+  google.command("status").option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
+    const result = await createCliBbSdk(getUrl()).cloudroom.googleCloudConnection();
+    if (!outputJson(options, result)) console.log(result.saved ? "Google Cloud credential saved." : result.available ? "Google Cloud credential missing." : "Google Cloud connection unavailable.");
+  }));
+  google.command("connect").description("Read a Google Cloud service account JSON key from standard input")
+    .option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
+      const sdk = createCliBbSdk(getUrl()).cloudroom;
+      const accountId = (await sdk.status()).account?.id;
+      if (!accountId) throw new Error("Sign in to SegmentDock Cloud first.");
+      if (process.stdin.isTTY) throw new Error("Redirect your service account JSON file into this command.");
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const input of process.stdin) {
+        const chunk = Buffer.from(input);
+        size += chunk.length;
+        if (size > 16384) throw new Error("Service account JSON exceeds 16 KB.");
+        chunks.push(chunk);
+      }
+      const result = await sdk.updateGoogleCloudConnection({ action: "save", accountId, credential: Buffer.concat(chunks).toString("utf8") });
+      if (!result.saved) throw new Error("Google Cloud connection unavailable.");
+      if (!outputJson(options, result)) console.log("Google Cloud credential saved.");
+    }));
+  google.command("disconnect").description("Remove the saved credential from future Cloud sandbox starts")
+    .option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
+      const sdk = createCliBbSdk(getUrl()).cloudroom;
+      const accountId = (await sdk.status()).account?.id;
+      if (!accountId) throw new Error("Sign in to SegmentDock Cloud first.");
+      const result = await sdk.updateGoogleCloudConnection({ action: "remove", accountId });
+      if (!outputJson(options, result)) console.log(result.available ? "Google Cloud disconnected." : "Google Cloud connection unavailable.");
+    }));
   const invites = group.command("invites").description("List or create account invitation links");
   invites.command("list").option("--json", "Print JSON").action(action(async (options: JsonOutputOptions) => {
     const result = await createCliBbSdk(getUrl()).cloudroom.invites();

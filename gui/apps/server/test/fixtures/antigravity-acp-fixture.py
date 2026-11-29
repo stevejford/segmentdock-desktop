@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 import json
+import os
+from pathlib import Path
 import sys
 import time
 
@@ -17,6 +19,17 @@ def update(**values):
 
 if "--version" in sys.argv:
     print("1.5.14")
+    raise SystemExit
+if os.environ.get("SEGMENTDOCK_EXPECT_GOOGLE_ADC"):
+    assert os.environ.get("AGY_ADC_AUTH") == "true"
+    assert os.environ.get("GOOGLE_CLOUD_PROJECT") == "fixture-project"
+    assert os.environ.get("GOOGLE_CLOUD_QUOTA_PROJECT") == "fixture-project"
+    assert os.environ.get("GOOGLE_CLOUD_LOCATION") == "global"
+    assert "GEMINI_API_KEY" not in os.environ
+    credential = Path(os.environ["GOOGLE_APPLICATION_CREDENTIALS"])
+    assert json.loads(credential.read_text())["project_id"] == "fixture-project"
+if sys.argv[1:] == ["models"]:
+    print("gemini-4-neon-low\tGemini 4 Neon\ngemini-4-neon-high\tGemini 4 Neon\ngemini-4-carbon\tGemini 4 Carbon")
     raise SystemExit
 for line in sys.stdin:
     frame = json.loads(line)

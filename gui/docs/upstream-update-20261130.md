@@ -29,3 +29,17 @@ The dedicated hosted backport at `05c6628` starts from the deployed Core revisio
 All 24 Codex startup recovery, delegation, and OMP HTTP regressions passed against both the deployed binary and the hosted backport after supplying Node in the disposable test agents' PATH. The built hosted backport also returned the expected sign-in-required error for a signed-out Antigravity profile.
 
 The official Antigravity CLI emitted a Google authorization URL and code prompt in the isolated image. Hosted Google sign-in and credential provisioning still require a decision on whether the credential belongs to the Cloud account or to each sandbox. Production remains on its current image.
+
+### Google Cloud setup candidate
+
+SegmentDock Cloud environment settings and `room-cli cloud google-cloud` manage a separate Google Cloud connection for each account. Connect once with a dedicated service account JSON file from an eligible Google Cloud project. The hosted Antigravity CLI uses Application Default Credentials and bills that Google Cloud project.
+
+The CLI accepts the credential through standard input.
+
+```sh
+room-cli cloud google-cloud connect < service-account.json
+room-cli cloud google-cloud status
+room-cli cloud google-cloud disconnect
+```
+
+Disconnect applies when a sandbox next starts. Revoke the dedicated key in Google Cloud for immediate provider-side revocation. Google verifies enterprise project eligibility for Gemini 4 Neon. Packaging and synthetic acceptance are separate from the live provider check and production release.

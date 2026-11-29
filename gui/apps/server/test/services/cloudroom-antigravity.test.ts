@@ -13,6 +13,7 @@ import { cloudroom } from "../../src/services/cloudroom/commands.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
 
 const binary = process.env.SEGMENTDOCK_TEST_CORE_BINARY;
+const googleCloud = process.env.SEGMENTDOCK_TEST_CORE_GOOGLE_CLOUD === "1";
 const structuredQuota = process.env.SEGMENTDOCK_TEST_CORE_STRUCTURED_QUOTA === "1";
 
 it.skipIf(!binary)("projects live Antigravity context, native compaction, and quota from a real Core", async () => {
@@ -28,7 +29,15 @@ it.skipIf(!binary)("projects live Antigravity context, native compaction, and qu
   await mkdir(join(root, "repo"));
   await mkdir(join(root, "state"));
   await copyFile(fileURLToPath(new URL("../fixtures/antigravity-acp-fixture.py", import.meta.url)), join(bin, "agy"));
-  await writeFile(join(agentHome, "cloudroom-models"), "gemini-4-neon\tGemini 4 Neon\thigh\n");
+  if (googleCloud) {
+    await writeFile(join(agentHome, "segmentdock-google-cloud.json"), JSON.stringify({
+      type: "service_account", project_id: "fixture-project", token_uri: "https://oauth2.googleapis.com/token",
+    }), { mode: 0o600 });
+    await writeFile(join(root, "state", "environment"),
+      "SEGMENTDOCK_EXPECT_GOOGLE_ADC=1\nGEMINI_API_KEY=fixture-wrong-route\nGOOGLE_CLOUD_PROJECT=wrong-project\n");
+  } else {
+    await writeFile(join(agentHome, "cloudroom-models"), "gemini-4-neon\tGemini 4 Neon\thigh\n");
+  }
   const core = spawn(binary!, [], {
     stdio: ["ignore", "pipe", "pipe"],
     env: {
@@ -42,6 +51,7 @@ it.skipIf(!binary)("projects live Antigravity context, native compaction, and qu
       CLOUDROOM_STORE: "self-hosted",
       CLOUDROOM_LOCAL_HISTORY: "1",
       CLOUDROOM_UNPROTECTED_TEST_MODE: "1",
+      ...(googleCloud ? { SEGMENTDOCK_HOSTED_ANTIGRAVITY: "1" } : {}),
     },
   });
   let output = "";
@@ -94,7 +104,7 @@ it.skipIf(!binary)("projects live Antigravity context, native compaction, and qu
         input: [{ type: "text", text: structuredQuota ? "structured quota fixture" : "quota fixture", mentions: [] }] }),
     });
     expect(limited.ok, await limited.clone().text()).toBe(true);
-    await expect.poll(() => timeline().find(event => event.type === "system/error" && event.message === "Antigravity usage limit"))
+    await expect.poll(() => timeline().find(event => event.type === "system/error" && event.message === "Antigravity usage limit"), { timeout: 15000 })
       .toMatchObject({ detail: expect.stringContaining("Resets in 45m") });
   } finally {
     service.stop();

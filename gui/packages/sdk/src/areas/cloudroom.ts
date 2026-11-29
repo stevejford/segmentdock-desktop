@@ -177,7 +177,12 @@ export type CodexAccountsResult =
 
 export interface ClaudeAccountInput { action?: "login" | "cancel" | "complete" | "setup-token" | "key" | "token"; requestId?: string; code?: string; state?: string; apiKey?: string; token?: string; plan?: string }
 
+export interface CloudGoogleConnection { available: boolean; saved: boolean }
+export type CloudGoogleConnectionChange = { accountId: string } & ({ action: "save"; credential: string } | { action: "remove" });
+
 export interface CloudroomArea {
+  googleCloudConnection(signal?: AbortSignal): Promise<CloudGoogleConnection>;
+  updateGoogleCloudConnection(change: CloudGoogleConnectionChange): Promise<CloudGoogleConnection>;
   claudeAuth(input?: ClaudeAccountInput, signal?: AbortSignal): Promise<CloudroomCodexAuth>;
   /** Lists, signs in, selects, renames, orders, or removes Codex accounts. `list` answers `{ signedIn, accounts }`,
    *  `start` the device code, and `poll` the sign-in's status. Other actions answer the new list. */
@@ -329,6 +334,8 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     cursorApiKey: (requestId, apiKey) => transport.readJson(request("/cursor/key", { requestId, apiKey })) as Promise<CloudroomCodexAuth>,
     piApiKey: (provider, apiKey) => transport.readJson(request("/pi/key", { provider, apiKey })) as Promise<{ providers: string[] }>,
     codexAuth: (signal) => transport.readJson(request("/codex", undefined, signal)) as Promise<CloudroomCodexAuth>,
+    googleCloudConnection: (signal) => transport.readJson(request("/google-cloud", undefined, signal)) as Promise<CloudGoogleConnection>,
+    updateGoogleCloudConnection: (change) => transport.readJson(request("/google-cloud", change)) as Promise<CloudGoogleConnection>,
     codexLogin: (requestId) => transport.readJson(request("/codex/login", { requestId })) as Promise<CloudroomCodexAuth>,
     cancelCodexLogin: (requestId) => transport.readJson(request("/codex/cancel", { requestId })) as Promise<CloudroomCodexAuth>,
     githubAuth: (signal) => transport.readJson(request("/github", undefined, signal)) as Promise<CloudroomCodexAuth>,

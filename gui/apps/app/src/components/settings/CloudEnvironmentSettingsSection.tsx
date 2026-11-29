@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CloudEnvironment, CloudEnvironmentChange, CloudSkillsChange } from "@cloudroom/sdk/browser";
+import type { CloudEnvironment, CloudEnvironmentChange, CloudGoogleConnectionChange, CloudSkillsChange } from "@cloudroom/sdk/browser";
 import { Button } from "@cloudroom/shared-ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@cloudroom/shared-ui/command";
 import { Icon } from "@cloudroom/shared-ui/icon";
@@ -61,6 +61,7 @@ export function CloudEnvironmentSettingsSection() {
       ) : (
         <>
           <CopyLoginsCard />
+          <GoogleCloudCard />
           <GithubCard />
           <SkillsCard />
           <McpCard inCloud={data.mcp} onSaved={saved} />
@@ -95,6 +96,72 @@ export function Card({ icon, title, description, action, children }: { icon: str
       </div>
       {children}
     </section>
+  );
+}
+
+function GoogleCloudCard() {
+  const queryClient = useQueryClient();
+  const account = useCloudroomAccount();
+  const accountId = account.data?.account?.id;
+  const key = ["segmentdock-cloud-google-connection", accountId] as const;
+  const connection = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => sdk.cloudroom.googleCloudConnection(signal),
+    enabled: Boolean(accountId),
+    retry: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(action: CloudGoogleConnectionChange["action"], file?: File) {
+    if (!accountId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === "save" && (!file || file.size > 16384)) {
+        setError("Select a Google Cloud service account JSON file up to 16 KB.");
+        return;
+      }
+      const next = await sdk.cloudroom.updateGoogleCloudConnection(
+        action === "save" && file ? { action, credential: await file.text(), accountId } : { action: "remove", accountId },
+      );
+      queryClient.setQueryData(key, next);
+      void queryClient.invalidateQueries({ queryKey: ["cloudroom-connection"] });
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!connection.data?.available) return null;
+  return (
+    <Card
+      icon="Key"
+      title="Gemini 4 Neon on Google Cloud"
+      description="Save one service account key for new Cloud threads. Usage is billed to its Google Cloud project."
+      action={connection.data.saved && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void change("remove")}>Disconnect</Button>
+      )}
+    >
+      <form className="space-y-2 border-t border-border px-4 py-3" onSubmit={event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const file = new FormData(form).get("credential");
+        form.reset();
+        void change("save", file instanceof File ? file : undefined);
+      }}>
+        {connection.data.saved && <p className="text-xs text-subtle-foreground">Credential saved. Disconnect applies to new and restarted sandboxes.</p>}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grow space-y-1 text-xs text-subtle-foreground">
+            <span>Service account JSON</span>
+            <Input name="credential" type="file" accept=".json,application/json" required disabled={busy} />
+          </label>
+          <Button type="submit" size="sm" disabled={busy}>{connection.data.saved ? "Replace key" : "Connect"}</Button>
+        </div>
+        {error && <p role="alert" className="text-xs text-destructive-text">{error}</p>}
+      </form>
+    </Card>
   );
 }
 

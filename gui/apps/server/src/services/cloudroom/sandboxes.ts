@@ -800,6 +800,24 @@ export class SandboxDirectory {
     }
   }
 
+  async googleCloudLogin(change?: { action: "save"; credential: string; accountId: string } | { action: "remove"; accountId: string }) {
+    const account = await this.account();
+    if (!account) throw new CloudroomError("Sign in to SegmentDock Cloud to connect Google Cloud.", 409);
+    if (change && change.accountId !== account.userId) throw new CloudroomError("The SegmentDock Cloud account changed. Try again.", 409);
+    const scope = { account, signal: AbortSignal.timeout(30_000) };
+    const status = z.object({ googleCloud: z.boolean().optional() }).parse(
+      await this.call({ action: "status" }, "logins", scope),
+    ).googleCloud;
+    if (status === undefined) return { available: false, saved: false };
+    if (!change) return { available: true, saved: status };
+    if (change.action === "save") {
+      await this.call({ action: "save", name: "googleCloud", value: change.credential }, "logins", scope);
+    } else {
+      await this.call({ action: "remove", name: "googleCloud" }, "logins", scope);
+    }
+    return { available: true, saved: change.action === "save" };
+  }
+
   /** Which logins the website holds for this account's sandboxes. */
   async logins(): Promise<Record<SandboxLogin, boolean>> {
     // Missing names mean an older website that cannot hold that login yet.

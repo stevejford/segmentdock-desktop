@@ -304,6 +304,22 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_mcp", error instanceof Error ? error.message : String(error));
     }));
   });
+  app.get("/api/v1/cloudroom/account/google-cloud", async context =>
+    context.json(await cloudroom(deps).sandboxes.googleCloudLogin()));
+  app.post("/api/v1/cloudroom/account/google-cloud", async context => {
+    const problem = browserRequestProblem(context, deps, { requireJsonForMutation: true });
+    if (problem) return context.json({ message: "Use the local SegmentDock app." }, problem.status);
+    const input = z.discriminatedUnion("action", [
+      z.object({ action: z.literal("save"), credential: z.string().min(1).max(16384), accountId: z.string().min(1).max(200) }).strict(),
+      z.object({ action: z.literal("remove"), accountId: z.string().min(1).max(200) }).strict(),
+    ]).safeParse(await context.req.json().catch(() => null));
+    if (!input.success) throw new ApiError(400, "invalid_google_cloud_login", "Upload a Google Cloud service account JSON key.");
+    const status = await cloudroom(deps).sandboxes.googleCloudLogin(input.data).catch((error: unknown) => {
+      if (error instanceof CloudroomError) throw new ApiError(error.status === 409 ? 409 : error.status && error.status < 500 ? 400 : 503, "google_cloud_login", error.message);
+      throw error;
+    });
+    return context.json(status);
+  });
   app.post("/api/v1/cloudroom/account/copy-logins", async (context) => {
     const input = z.object({ enabled: z.boolean() }).strict().parse(await context.req.json());
     await setCopyLogins(deps, input.enabled);
