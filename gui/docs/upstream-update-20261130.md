@@ -4,6 +4,6 @@ Cloudroom v176 and Core 0.1.133 are published at upstream commit 3a76642c. The i
 
 This backport brings over Antigravity's native local compaction outcomes and complete quota-notice handling. It recognizes the individual and third-party quota reply formats while preserving the existing structured ACP error classification. An empty or failed compaction leaves the context meter intact. The configured agy 1.5.14 completed /compact in a fresh, isolated session through the packaged provider worker. The 362-test ACP bridge suite and its typecheck passed.
 
-Cloud context reporting and Cloud compaction depend on the newer Core and GUI protocol. The current local ACP backport does not implement that migration. Keep upstream Core and GUI acceptance together when reviewing the full upgrade.
+SegmentDock uses its own integrated Cloud backend. Use Cloudroom v176 as a source for fixes. For live Antigravity context reporting and Cloud compaction, compare the upstream event and command paths with SegmentDock's backend and port the pieces that fit its protocol. Validate the desktop and SegmentDock's Cloud backend together in staging, including existing account routing, admission, and recovery. The verified ACP backport covers local threads.
 
 [Cloudroom v176 release](https://github.com/davidondrej/cloudroom/releases/tag/gui-v176)
