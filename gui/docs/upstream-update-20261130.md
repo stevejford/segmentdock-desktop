@@ -19,3 +19,11 @@ The live SegmentDock Cloud catalog currently includes OMP and does not advertise
 Core candidate `b8904267` preserves structured ACP quota and context details when Antigravity labels the error as authentication, and keeps a real sign-in prompt actionable. The synthetic reply with ACP code `-32000` and a nested HTTP 429 reproduced the missing quota notice with the published Core. The candidate showed the quota notice and preserved the reset detail through SegmentDock's server. The integration test takes the Core executable path through `SEGMENTDOCK_TEST_CORE_BINARY` and exercises the structured reply with `SEGMENTDOCK_TEST_CORE_STRUCTURED_QUOTA=1`.
 
 The three focused Core tests passed. The full Core library run passed 101 tests and failed the Linux disk-writer detection test, which also failed when run alone. The Core candidate is based on upstream v176 and still needs integration with SegmentDock's hosted Core customizations. The hosted native provisioning contract also needs an Antigravity sign-in and credential lifecycle before advertising the provider.
+
+## Hosted Core comparison
+
+The private SegmentDock repository now has the local ACP changes in [pull request #2](https://github.com/stevejford/segmentdock-desktop/pull/2). The branch for the v176 Core candidate restores OMP and passed all six native catalog and restart tests. A disposable container using SegmentDock's actual hosted image showed that v176 omits both Codex quota-recovery capabilities the live Worker calls.
+
+The dedicated hosted backport at `05c6628` starts from the deployed Core revision `0be07e0`. A disposable image verified health, the existing provider list, both Codex quota-recovery capabilities, and Antigravity discovery together. The SegmentDock server integration passed against this Core for live Neon context, compaction, the plain quota banner and the structured ACP authentication error with a nested HTTP 429 and reset detail.
+
+The official Antigravity CLI emitted a Google authorization URL and code prompt in the isolated image. Hosted Google sign-in and credential provisioning still require a decision on whether the credential belongs to the Cloud account or to each sandbox. Production remains on its current image.
