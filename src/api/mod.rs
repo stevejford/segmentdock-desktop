@@ -629,6 +629,7 @@ impl IntoResponse for session::Error {
             "connect Codex before starting cloud work" => "codex_auth_required",
             "connect Claude Code before starting cloud work" => "claude_auth_required",
             "Claude account could not be verified" => "claude_auth_unavailable",
+            crate::runtime::antigravity::SIGN_IN => "antigravity_auth_required",
             "Codex usage limit reached" => "codex_usage_limit",
             "invalid startup quota proof"
             | "startup quota proof changed"

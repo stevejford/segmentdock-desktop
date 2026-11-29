@@ -691,6 +691,7 @@ impl Manager {
                 let selected = model.unwrap_or(&self.config.harnesses[&kind].model);
                 self.reasoning_supported(kind, selected, reasoning).await?
             }
+            runtime::Kind::Antigravity => runtime::antigravity::LEVELS.contains(&reasoning),
             runtime::Kind::Pi => runtime::pi_reasoning_accepted(reasoning),
             runtime::Kind::Fx => runtime::PI_REASONING_LEVELS.contains(&reasoning),
             runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS.contains(&reasoning),
@@ -817,6 +818,9 @@ impl Manager {
         }
         if !configured {
             return Err(Error::Conflict("harness is not configured"));
+        }
+        if kind == runtime::Kind::Antigravity && runtime::antigravity::needs_login(&self.config) {
+            return Err(Error::Conflict(runtime::antigravity::SIGN_IN));
         }
         ready?;
         supported?;

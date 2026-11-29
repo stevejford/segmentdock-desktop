@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 use tokio::{process::Command, sync::mpsc};
+pub(crate) mod antigravity;
 pub(crate) mod auth;
 mod claude;
 pub(crate) mod claude_auth;
@@ -53,6 +54,7 @@ pub enum Kind {
     Hermes,
     Devin,
     Omp,
+    Antigravity,
 }
 impl Kind {
     /// Harnesses that accept a per-turn `fast` service tier. Claude Fast stays off (ADR 0133).
@@ -349,6 +351,7 @@ pub struct Handle {
     baseline: Arc<Mutex<Option<String>>>,
     /// ACP agent capabilities from `initialize`; empty for other harnesses.
     acp: Arc<Mutex<Value>>,
+    acp_config: Arc<Mutex<Value>>,
     rpc_timeout: Duration,
     command_guard_enabled: bool,
     strip_ai_co_authors: bool,
@@ -538,6 +541,17 @@ impl Handle {
                 None,
                 None,
             ),
+            Kind::Antigravity => (
+                antigravity::command(config, &profile)?,
+                Box::new(cursor::Protocol::new(
+                    config,
+                    &profile,
+                    resume.as_ref(),
+                    antigravity::AGY,
+                )),
+                None,
+                None,
+            ),
             Kind::Omp => (
                 omp::command(config, &profile)?,
                 Box::new(cursor::Protocol::new(
@@ -585,6 +599,7 @@ impl Handle {
                 reasoning: resume.as_ref().and_then(|saved| saved.reasoning.clone()),
                 baseline: Arc::new(Mutex::new(None)),
                 acp: Arc::new(Mutex::new(Value::Null)),
+                acp_config: Arc::new(Mutex::new(Value::Null)),
                 rpc_timeout: config.rpc_timeout,
                 command_guard_enabled,
                 strip_ai_co_authors,
@@ -649,7 +664,13 @@ impl Handle {
     pub fn capabilities(&self) -> Value {
         if matches!(
             self.kind,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp
+            Kind::Cursor
+                | Kind::Fx
+                | Kind::OpenCode
+                | Kind::Hermes
+                | Kind::Devin
+                | Kind::Omp
+                | Kind::Antigravity
         ) {
             return cursor::capabilities(self.kind);
         }
@@ -670,6 +691,7 @@ impl Handle {
             Kind::Hermes => hermes::start(&startup).await,
             Kind::Devin => devin::start(&startup).await,
             Kind::Omp => omp::start(&startup).await,
+            Kind::Antigravity => antigravity::start(&startup).await,
         }
     }
     /// Starts a `spawn_fork` harness and returns the side chat's new native ID.
@@ -683,6 +705,9 @@ impl Handle {
     }
     /// Pi confirms the turn's thinking level before the prompt. Codex sends effort with turn/start.
     pub async fn prepare_turn(&self) -> io::Result<()> {
+        if self.kind == Kind::Antigravity {
+            return antigravity::prepare_turn(self).await;
+        }
         if self.kind == Kind::Pi
             && let Some(reasoning) = &self.reasoning
         {
@@ -701,11 +726,14 @@ impl Handle {
             Kind::Codex => codex::send(self, request, input).await.map(|()| Vec::new()),
             Kind::Pi => pi::send(self, request, input).await.map(|()| Vec::new()),
             Kind::Claude => claude::send(self, request, input).await,
-            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
-                cursor::send(self, request, input)
-                    .await
-                    .map(|()| Vec::new())
-            }
+            Kind::Cursor
+            | Kind::OpenCode
+            | Kind::Hermes
+            | Kind::Devin
+            | Kind::Omp
+            | Kind::Antigravity => cursor::send(self, request, input)
+                .await
+                .map(|()| Vec::new()),
             Kind::Fx => fx::send(self, request, input).await.map(|()| Vec::new()),
         }
     }
@@ -721,9 +749,12 @@ impl Handle {
             Kind::Codex => codex::steer(self, state, text).await,
             Kind::Pi => pi::steer(self, request, text).await,
             Kind::Claude => claude::steer(self, request, text).await,
-            Kind::Cursor | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
-                cursor::steer(self, request, text).await
-            }
+            Kind::Cursor
+            | Kind::OpenCode
+            | Kind::Hermes
+            | Kind::Devin
+            | Kind::Omp
+            | Kind::Antigravity => cursor::steer(self, request, text).await,
             Kind::Fx => fx::steer(self, request, text).await,
         }
     }
@@ -732,6 +763,7 @@ impl Handle {
             Kind::Codex => codex::compact(self).await,
             Kind::Pi => pi::compact(self).await,
             Kind::Claude => claude::compact(self).await,
+            Kind::Antigravity => cursor::compact(self).await,
             Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -757,12 +789,16 @@ impl Handle {
             Kind::Claude => Err(io::Error::other(
                 "Claude rewind requires native process replacement",
             )),
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
-                Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "ACP rewind is not supported",
-                ))
-            }
+            Kind::Cursor
+            | Kind::Fx
+            | Kind::OpenCode
+            | Kind::Hermes
+            | Kind::Devin
+            | Kind::Omp
+            | Kind::Antigravity => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "ACP rewind is not supported",
+            )),
         }
     }
     pub fn rewind_replacement(
@@ -841,6 +877,8 @@ impl Handle {
                 .filter(|usage| !usage.is_null())),
             Kind::Pi => pi::usage(self).await,
             Kind::Claude => Ok(Some(self.process.progress.borrow().last_usage.clone())),
+            Kind::Antigravity => Ok(Some(self.process.progress.borrow().last_usage.clone())
+                .filter(|usage| !usage.is_null())),
             Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
                 Ok(None)
             }
@@ -858,9 +896,13 @@ impl Handle {
             Kind::Codex => codex::interrupt(self, state).await,
             Kind::Pi => pi::interrupt(self, request).await,
             Kind::Claude => claude::interrupt(self, request).await,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
-                cursor::interrupt(self, state).await
-            }
+            Kind::Cursor
+            | Kind::Fx
+            | Kind::OpenCode
+            | Kind::Hermes
+            | Kind::Devin
+            | Kind::Omp
+            | Kind::Antigravity => cursor::interrupt(self, state).await,
         }
     }
     pub async fn system_message(&self, text: &str) -> io::Result<()> {
@@ -868,12 +910,16 @@ impl Handle {
             Kind::Codex => codex::notice(self, text).await,
             Kind::Pi => pi::notice(self, text).await,
             Kind::Claude => claude::notice(self, text).await,
-            Kind::Cursor | Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
-                Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    "ACP context-only notices are unavailable",
-                ))
-            }
+            Kind::Cursor
+            | Kind::Fx
+            | Kind::OpenCode
+            | Kind::Hermes
+            | Kind::Devin
+            | Kind::Omp
+            | Kind::Antigravity => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "ACP context-only notices are unavailable",
+            )),
         }
     }
     pub async fn pause(&self, paused: bool) -> io::Result<()> {
@@ -915,6 +961,7 @@ pub fn check_resume_history(
         Kind::Hermes => return hermes::validate(profile, saved, identity),
         Kind::Devin => return devin::validate(profile, saved, identity),
         Kind::Omp => return omp::validate(profile, saved, identity),
+        Kind::Antigravity => return antigravity::validate(profile, saved, identity),
         _ => {}
     }
     let file = files::open(
@@ -955,6 +1002,9 @@ pub fn recover_records(
         }
         Kind::Devin => devin::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
         Kind::Omp => omp::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid))),
+        Kind::Antigravity => {
+            antigravity::validate(profile, saved, policy.map(|p| (p.agent_uid, p.agent_gid)))
+        }
         Kind::Codex => codex::recover(
             profile,
             saved,
@@ -994,7 +1044,7 @@ pub fn checkpoint(
         Kind::Codex | Kind::Claude => files::checkpoint(previous, data, native),
         Kind::Pi => pi::checkpoint(data, native),
         Kind::Cursor => cursor::checkpoint(previous, data, native),
-        Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp => {
+        Kind::Fx | Kind::OpenCode | Kind::Hermes | Kind::Devin | Kind::Omp | Kind::Antigravity => {
             Err(io::Error::other("ACP stream has no native records"))
         }
     }

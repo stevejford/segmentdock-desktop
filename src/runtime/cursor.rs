@@ -46,8 +46,8 @@ pub(super) const CURSOR: Flavor = Flavor {
 
 pub(crate) fn capabilities(kind: Kind) -> Value {
     json!({"resume":true,"interrupt":true,"system_notice":false,"interactive_dialogs":false,
-        "steer":true,"compact":false,"rewind":false,"attachments":true,
-        "service_tier":kind.fast(),"subagents":false,"usage":false,"command_guard":false})
+        "steer":true,"compact":kind == Kind::Antigravity,"rewind":false,"attachments":true,
+        "service_tier":kind.fast(),"subagents":false,"usage":kind == Kind::Antigravity,"command_guard":false})
 }
 
 pub(super) fn command(config: &Config, profile: &HarnessConfig) -> io::Result<Command> {
@@ -153,6 +153,14 @@ pub(super) fn option_value<'a>(state: &'a Value, name: &str) -> Option<&'a str> 
         .iter()
         .find(|option| option["id"] == name)?["currentValue"]
         .as_str()
+}
+
+pub(super) fn offers(state: &Value, name: &str, value: &str) -> bool {
+    state["configOptions"]
+        .as_array()
+        .and_then(|options| options.iter().find(|o| o["id"] == name))
+        .and_then(|option| option["options"].as_array())
+        .is_some_and(|options| options.iter().any(|o| o["value"] == value))
 }
 
 pub(super) async fn send(handle: &Handle, request: &str, input: &Value) -> io::Result<()> {
@@ -298,6 +306,37 @@ fn chat_root(home: &Path, id: &str, path: &Path) -> io::Result<PathBuf> {
     }
 }
 
+/// Sends a bare `/compact` prompt (no prepended instructions) for ACP harnesses that advertise it (Antigravity).
+pub(super) async fn compact(handle: &Handle) -> io::Result<()> {
+    let session = handle.native()?;
+    match handle
+        .process
+        .call_timeout(
+            "cloudroom/compact",
+            json!({"sessionId":session,"prompt":[{"type":"text","text":"/compact"}]}),
+            None,
+            std::time::Duration::from_secs(600),
+        )
+        .await
+    {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+            // Cancel a hung compaction and clear adapter state so future turns and sleep aren't blocked.
+            let _ = handle
+                .process
+                .dispatch(
+                    "cloudroom/cancel_compact",
+                    json!({"sessionId":session}),
+                    None,
+                    None,
+                )
+                .await;
+            Err(error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, byte)| {
@@ -309,12 +348,26 @@ pub(super) fn valid_id(id: &str) -> bool {
         })
 }
 
+fn usage_update(update: &Value) -> Option<Value> {
+    if update["sessionUpdate"] != "usage_update" {
+        return None;
+    }
+    let used = update["used"].as_u64()?;
+    let size = update["size"].as_u64().filter(|&size| size > 0)?;
+    Some(json!({"contextUsage":{"tokens":used,"contextWindow":size}}))
+}
+
 pub(super) struct Protocol {
     flavor: Flavor,
     home: PathBuf,
     expected: Option<String>,
     opening: Option<u64>,
     prompt: Option<u64>,
+    compaction: Option<u64>,
+    compaction_text: String,
+    load_usage: Option<Value>,
+    antigravity_messages: usize,
+    antigravity_tool: bool,
     cancel: Option<u64>,
     restart: Option<(u64, Value)>,
     /// Steering prompts the agent joins to the running turn; each is answered when that turn ends.
@@ -342,6 +395,11 @@ impl Protocol {
             expected: resume.map(|saved| saved.id.clone()),
             opening: None,
             prompt: None,
+            compaction: None,
+            compaction_text: String::new(),
+            load_usage: None,
+            antigravity_messages: 0,
+            antigravity_tool: false,
             cancel: None,
             restart: None,
             steering: Vec::new(),
@@ -372,6 +430,7 @@ impl Protocol {
                 if kind == "agentMessage" {
                     // The turn's latest message is a child's reply, as for the other harnesses.
                     state.last_text.clone_from(&text);
+                    self.antigravity_messages += 1;
                 }
                 events.push(self.record("item_completed", json!({"harness":self.flavor.harness,"request_id":state.request,
                     "item_id":format!("{}:{}:{}", self.flavor.harness, self.message, kind),"item_type":kind,"text":text})));
@@ -382,6 +441,12 @@ impl Protocol {
 }
 impl Adapter for Protocol {
     fn validate(&self, method: &str, _: &Value) -> io::Result<()> {
+        if method == "cloudroom/compact" && (self.prompt.is_some() || self.compaction.is_some()) {
+            return Err(invalid("Antigravity is already working"));
+        }
+        if method == "session/prompt" && self.compaction.is_some() {
+            return Err(invalid("Antigravity is compacting"));
+        }
         if matches!(
             method,
             "cloudroom/steer" | "cloudroom/join" | "session/cancel"
@@ -398,7 +463,19 @@ impl Adapter for Protocol {
         if matches!(method, "session/new" | "session/load" | "session/resume") {
             self.opening = Some(id);
         }
+        if method == "cloudroom/compact" {
+            self.compaction = Some(id);
+            self.compaction_text.clear();
+            return json!({"jsonrpc":"2.0","id":id,"method":"session/prompt","params":params});
+        }
+        if method == "cloudroom/cancel_compact" {
+            self.compaction = None;
+            self.compaction_text.clear();
+            return json!({"jsonrpc":"2.0","method":"session/cancel","params":params});
+        }
         if request.is_some() {
+            self.antigravity_messages = 0;
+            self.antigravity_tool = false;
             self.prompt = Some(id);
         }
         if method == "cloudroom/join" {
@@ -424,6 +501,12 @@ impl Adapter for Protocol {
         self.responses.clear();
         self.acknowledgement = None;
         if !self.flavor.replay && self.opening.is_some() && value["method"] == "session/update" {
+            if self.flavor.harness == "antigravity"
+                && value["params"]["sessionId"].as_str() == self.expected.as_deref()
+                && let Some(usage) = usage_update(&value["params"]["update"])
+            {
+                self.load_usage = Some(usage);
+            }
             return Ok(Vec::new());
         }
         if value.get("method").is_none()
@@ -474,6 +557,10 @@ impl Adapter for Protocol {
             self.expected = Some(id.clone());
             state.native = Some(id.clone());
             events.push(self.record("native_identity", json!({"id":id,"path":path})));
+            if let Some(usage) = self.load_usage.take() {
+                state.last_usage = usage.clone();
+                events.push(self.record("usage", usage));
+            }
         }
         // OMP's native model selector includes its provider. Preserve the actual selection,
         // including a native default, so a restored session cannot silently change models.
@@ -485,6 +572,26 @@ impl Adapter for Protocol {
             };
             if let Some(model) = option_value(options, "model") {
                 state.model = Some(model.to_owned());
+            }
+        }
+        if self.flavor.harness == "antigravity"
+            && value["method"] == "session/update"
+            && value["params"]["sessionId"].as_str() == state.native.as_deref()
+        {
+            let update = &value["params"]["update"];
+            if self.compaction.is_some()
+                && update["sessionUpdate"] == "agent_message_chunk"
+                && let Some(text) = update["content"]["text"].as_str()
+            {
+                self.compaction_text.push_str(text);
+            }
+            if let Some(usage) = usage_update(update).filter(|usage| *usage != state.last_usage) {
+                state.last_usage = usage.clone();
+                return Ok(vec![Event::Record {
+                    kind: "usage",
+                    data: usage,
+                    native: Some(raw),
+                }]);
             }
         }
         if value["method"] == "session/update" && self.prompt.is_some() {
@@ -534,6 +641,7 @@ impl Adapter for Protocol {
                     events.push(self.record(if thinking { "thinking_delta" } else { "text_delta" }, json!({"harness":self.flavor.harness,"request_id":state.request,"item_id":item_id,"delta":text})));
                 }
                 "tool_call" | "tool_call_update" => {
+                    self.antigravity_tool = true;
                     if kind == "tool_call" {
                         self.finish_message(state, &mut events);
                     }
@@ -606,6 +714,32 @@ impl Adapter for Protocol {
             });
         }
         if value.get("method").is_none()
+            && self.compaction.is_some()
+            && value["id"].as_u64() == self.compaction
+        {
+            self.compaction = None;
+            if let Some(id) = self.cancel.take() {
+                self.acknowledgement = Some((value["id"].clone(), id));
+            }
+            let text = std::mem::take(&mut self.compaction_text);
+            let stop = value["result"]["stopReason"].as_str();
+            let status = if value.get("error").is_some() {
+                "failed"
+            } else if stop == Some("cancelled") {
+                "interrupted"
+            } else if stop == Some("end_turn")
+                && !(self.flavor.harness == "antigravity"
+                    && super::antigravity::compaction_rejected(&text))
+            {
+                "completed"
+            } else {
+                "failed"
+            };
+            events.push(Event::Compacted {
+                status: status.into(),
+            });
+        }
+        if value.get("method").is_none()
             && self.prompt.is_some()
             && value["id"].as_u64() == self.prompt
         {
@@ -638,21 +772,39 @@ impl Adapter for Protocol {
                 {
                     self.acknowledgement = Some((value["id"].clone(), id));
                 }
+                let antigravity_error = if self.flavor.harness == "antigravity" {
+                    super::antigravity::rpc_limit_error(&value["error"]).or_else(|| {
+                        if stop == Some("end_turn")
+                            && self.antigravity_messages == 1
+                            && !self.antigravity_tool
+                        {
+                            super::antigravity::quota_error(&state.last_text)
+                        } else {
+                            None
+                        }
+                    })
+                } else {
+                    None
+                };
                 let status = match stop {
-                    Some("end_turn") => "completed",
+                    Some("end_turn") if antigravity_error.is_none() => "completed",
                     Some("cancelled") => "interrupted",
                     _ => "failed",
                 };
-                let error = (self.flavor.explain_stops && status == "failed").then(|| {
-                    match (stop, value["error"]["message"].as_str()) {
-                        (Some(stop), _) => format!("{} stopped the turn: {stop}", self.flavor.name),
-                        (None, Some(message)) => {
-                            format!("{} failed the turn: {message}", self.flavor.name)
+                let error = antigravity_error.or_else(|| {
+                    (self.flavor.explain_stops && status == "failed").then(|| {
+                        match (stop, value["error"]["message"].as_str()) {
+                            (Some(stop), _) => {
+                                format!("{} stopped the turn: {stop}", self.flavor.name)
+                            }
+                            (None, Some(message)) => {
+                                format!("{} failed the turn: {message}", self.flavor.name)
+                            }
+                            (None, None) => {
+                                format!("{} ended the turn without a reason", self.flavor.name)
+                            }
                         }
-                        (None, None) => {
-                            format!("{} ended the turn without a reason", self.flavor.name)
-                        }
-                    }
+                    })
                 });
                 if let Some(request) = state.request.clone() {
                     events.extend(state.started());
@@ -691,6 +843,23 @@ impl Adapter for Protocol {
         Some((
             id,
             if let Some(error) = value.get("error") {
+                if self.flavor.harness == "antigravity" {
+                    if let Some(message) = super::antigravity::rpc_limit_error(error) {
+                        return Some((id, Err(invalid(&message))));
+                    }
+                    if error["message"]
+                        .as_str()
+                        .is_some_and(|message| message.starts_with("Authentication required"))
+                    {
+                        return Some((
+                            id,
+                            Err(io::Error::new(
+                                io::ErrorKind::PermissionDenied,
+                                super::antigravity::SIGN_IN,
+                            )),
+                        ));
+                    }
+                }
                 Err(invalid(&format!(
                     "{} rejected the operation (code {}): {}",
                     self.flavor.name,

@@ -81,6 +81,17 @@ impl Manager {
     }
 
     async fn catalog(&self, kind: runtime::Kind, saved_ok: bool) -> Result<Vec<runtime::Model>> {
+        if kind == runtime::Kind::Antigravity {
+            return runtime::antigravity::models(&self.config, &self.storage)
+                .await
+                .map_err(|error| {
+                    Error::Conflict(if runtime::antigravity::signed_out(&error) {
+                        runtime::antigravity::SIGN_IN
+                    } else {
+                        "model catalog unavailable"
+                    })
+                });
+        }
         let cache = match kind {
             runtime::Kind::Codex => &self.codex_models,
             runtime::Kind::Claude => &self.claude_models,
@@ -146,7 +157,8 @@ impl Manager {
                 | runtime::Kind::OpenCode
                 | runtime::Kind::Hermes
                 | runtime::Kind::Devin
-                | runtime::Kind::Omp => {
+                | runtime::Kind::Omp
+                | runtime::Kind::Antigravity => {
                     let capabilities = runtime::cursor::capabilities(*kind);
                     for (key, value) in capabilities.as_object().unwrap() {
                         harness[key] = value.clone();
@@ -156,6 +168,7 @@ impl Manager {
                             runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS,
                             runtime::Kind::Hermes => runtime::HERMES_REASONING_LEVELS,
                             runtime::Kind::Devin => runtime::DEVIN_REASONING_LEVELS,
+                            runtime::Kind::Antigravity => runtime::antigravity::LEVELS,
                             _ => runtime::PI_REASONING_LEVELS,
                         });
                     }
@@ -163,7 +176,10 @@ impl Manager {
                     harness["attachments"] =
                         json!({"images":*kind != runtime::Kind::Fx,"files":true});
                     harness["provider_selection"] = json!(false);
-                    if matches!(kind, runtime::Kind::Cursor | runtime::Kind::Omp) {
+                    if matches!(
+                        kind,
+                        runtime::Kind::Cursor | runtime::Kind::Omp | runtime::Kind::Antigravity
+                    ) {
                         harness["models"] = if self.storage.blocks() {
                             Value::Null
                         } else {
@@ -235,6 +251,7 @@ impl Manager {
                 let selected = model.ok_or(Error::Conflict("invalid model"))?;
                 self.reasoning_supported(kind, &selected, reasoning).await?
             }
+            runtime::Kind::Antigravity => runtime::antigravity::LEVELS.contains(&reasoning),
             runtime::Kind::Pi => runtime::pi_reasoning_accepted(reasoning),
             runtime::Kind::Fx => runtime::PI_REASONING_LEVELS.contains(&reasoning),
             runtime::Kind::OpenCode => runtime::OPENCODE_REASONING_LEVELS.contains(&reasoning),
