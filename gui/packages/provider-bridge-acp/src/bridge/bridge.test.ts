@@ -306,6 +306,7 @@ async function stopThread(providerThreadId: string): Promise<void> {
 
 async function startThreadResponse(
   envVars: Record<string, string>,
+  dialectId?: string,
 ): Promise<BridgeJsonRpcOutputMessage> {
   nextThreadSerial += 1;
   const id = sendRequest("thread/start", {
@@ -313,7 +314,10 @@ async function startThreadResponse(
     cwd: workspaceDir,
     instructionMode: "append",
     options: executionOptions({
-      providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+      providerOptions: {
+        acpDialect: dialectId,
+        acpLaunchSpec: acpLaunchSpec({ envVars }),
+      },
     }),
   });
   return waitForResponse(id);
@@ -1642,6 +1646,129 @@ describe("acp bridge", () => {
     });
   });
 
+  it.each([
+    ["RESOURCE_EXHAUSTED (code 429). Resets in 45m.", "rateLimited"],
+    ["The context window quota is exhausted.", undefined],
+    ["Run agy acp --login.", "authRequired"],
+  ])(
+    "classifies Antigravity startup errors containing %s",
+    async (details, kind) => {
+      const response = await startThreadResponse(
+        {
+          FAKE_ACP_SESSION_NEW_RPC_ERROR: JSON.stringify({
+            code: -32000,
+            message: "Authentication required",
+            data: { details },
+          }),
+        },
+        "antigravity",
+      );
+
+      expect(response.error?.message).toContain(details);
+      if (kind === undefined) {
+        expect(response.error?.data).toBeUndefined();
+      } else {
+        expect(response.error?.data).toMatchObject({
+          recovery: { kind, retryable: false },
+        });
+      }
+    },
+  );
+
+  it("reports Antigravity prompt throttling and accepts the next request", async () => {
+    const detail = "RESOURCE_EXHAUSTED (code 429). Resets in 45m.";
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: {
+        FAKE_ACP_PROMPT_RPC_ERROR: JSON.stringify({
+          code: -32000,
+          message: "Authentication required",
+          data: { details: detail },
+        }),
+      },
+    });
+    const failed = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "fail once", mentions: [] }],
+    });
+    await waitForResponse(failed);
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "failed" });
+    expect(threadEventsOfType("provider/error")).toContainEqual(
+      expect.objectContaining({
+        message: "Antigravity usage limit",
+        detail,
+        errorInfo: {
+          category: "rate-limit",
+          providerCode: "-32000",
+          httpStatusCode: 429,
+        },
+      }),
+    );
+
+    const retry = sendTurnRequest("turn/start", providerThreadId, {
+      clientRequestId: "creq_bcdefghjkm",
+      input: [{ type: "text", text: "try again", mentions: [] }],
+    });
+    expect((await waitForResponse(retry)).error).toBeUndefined();
+    const completed = await waitFor(
+      () => threadEventsOfType("turn/completed")[1],
+      "successful retry",
+    );
+    expect(completed.status).toBe("completed");
+    expect(agentMessageTexts()).toContain("echo:try again");
+  });
+
+  it("surfaces an Antigravity limit during model discovery", async () => {
+    const id = sendModelList({
+      dialectId: "antigravity",
+      envVars: {
+        FAKE_ACP_SESSION_NEW_RPC_ERROR: JSON.stringify({
+          code: -32000,
+          message: "Authentication required",
+          data: { details: "AI credits balance is too low." },
+        }),
+      },
+    });
+    expect((await waitForResponse(id)).error).toMatchObject({
+      message: "Antigravity usage limit: AI credits balance is too low.",
+      data: { recovery: { kind: "rateLimited", retryable: false } },
+    });
+  });
+
+  it.each([
+    [
+      "⚠ API error (attempt 2/3): RESOURCE_EXHAUSTED (code 429). Resets in 45m.\n⚠ The stream was interrupted.",
+      "failed",
+    ],
+    ["⚠ Individual quota reached. Resets in 2h.", "failed"],
+    ["Third-party quota reached. Resets in 1h 20m.", "failed"],
+    [
+      "⚠ Individual quota reached. Please upgrade your subscription to increase your limits.\nResets in 143h57m55s.",
+      "failed",
+    ],
+    [
+      "Individual quota reached. Resets in 2m. Then the tests passed.",
+      "completed",
+    ],
+    ['Docs: "⚠ Individual quota reached."', "completed"],
+    [
+      "⚠ Individual quota reached.\nThis is an example of the warning.",
+      "completed",
+    ],
+  ])("handles a trailing Antigravity warning %j", async (message, status) => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: { FAKE_ACP_PROMPT_REPLY: message },
+    });
+    const id = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "check warning", mentions: [] }],
+    });
+    expect((await waitForResponse(id)).error).toBeUndefined();
+    expect(await waitForTurnCompleted()).toMatchObject({ status });
+    expect(threadEventsOfType("provider/error")).toHaveLength(
+      status === "failed" ? 1 : 0,
+    );
+  });
+
   it("keeps a non-auth session failure untyped when the agent advertises a login bb cannot perform", async () => {
     const response = await startThreadResponse({
       FAKE_ACP_AUTH_METHODS: "agent.login",
@@ -2531,6 +2658,32 @@ describe("acp bridge", () => {
     expect(loggedPrompts(promptLog)).toEqual(["/compact"]);
     expect(agentMessageTexts()).not.toContain("echo:/compact");
   });
+
+  it.each([
+    ["", "completed", 1, 0],
+    ["No prior history to compact.", "completed", 0, 1],
+    ["Third-party quota reached. Resets in 45m.", "failed", 0, 0],
+    ["Previous context was not compacted.", "failed", 0, 0],
+  ])(
+    "reports the Antigravity compaction outcome for %j",
+    async (reply, status, compacted, warnings) => {
+      const { providerThreadId } = await startThread({
+        dialectId: "antigravity",
+        envVars: { FAKE_ACP_COMPACT_AGENT_MESSAGE: reply },
+      });
+      const id = sendTurnRequest("turn/start", providerThreadId, {
+        input: compactCommandInput(),
+      });
+      expect((await waitForResponse(id)).error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({ status });
+      expect(threadEventsOfType("thread/compacted")).toHaveLength(compacted);
+      expect(
+        threadEventsOfType("provider/warning").filter(
+          (event) => event.category === "compaction-skipped",
+        ),
+      ).toHaveLength(warnings);
+    },
+  );
 
   it("fails the compaction turn legibly when the agent rejects the request", async () => {
     const { providerThreadId } = await startThread({

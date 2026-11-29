@@ -3,7 +3,12 @@ import {
   pendingInteractionResolutionSchema,
   reasoningEffortsForLevels,
 } from "@cloudroom/domain";
-import type { AvailableModel, PromptInput, ReasoningLevel } from "@cloudroom/domain";
+import type {
+  AvailableModel,
+  PromptInput,
+  ProviderErrorInfo,
+  ReasoningLevel,
+} from "@cloudroom/domain";
 import { acpLaunchSpecSchema, type AcpLaunchSpec } from "../launch-spec.js";
 import {
   BRIDGE_INBOUND_REQUEST_METHODS,
@@ -73,6 +78,8 @@ import {
   acpJoinsSteering,
   acpPromptResultSchemaFor,
   compactionOutcomeForEndTurn,
+  isAntigravityAgent,
+  isAntigravityQuotaReply,
   resolveAcpDialect,
   type AcpDialect,
 } from "../dialect.js";
@@ -190,6 +197,7 @@ interface AcpThreadSession {
   pendingInstructions: string | undefined;
   activePromptKind: "turn" | "compaction" | null;
   compactionAgentMessage: string;
+  antigravityReplyTail: string | undefined;
   queuedInputs: AcpPendingTurnInput[];
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -331,13 +339,25 @@ function emitContextEstimate(session: AcpThreadSession): void {
   ]);
 }
 
-function emitSessionError(session: AcpThreadSession, message: string): void {
+function emitSessionError(
+  session: AcpThreadSession,
+  message: string,
+  failure?: AntigravityFailure,
+): void {
   for (const controller of session.pendingToolCalls) controller.abort();
   if (session.activePromptKind !== null) {
-    emitForSession(session, "error", {
-      threadId: session.bbThreadId,
-      message,
-    });
+    const deltas = session.translator.translateAcpEvent(
+      { jsonrpc: "2.0", method: "error", params: { message } },
+      { threadId: session.bbThreadId },
+    );
+    sendThreadDeltas(
+      session.bbThreadId,
+      deltas.map((delta) =>
+        failure !== undefined && delta.kind === "provider.error"
+          ? { ...delta, message: failure.title, errorInfo: failure.info }
+          : delta,
+      ),
+    );
   }
   sendNotification(BRIDGE_NOTIFICATION_METHODS.error, {
     threadId: session.bbThreadId,
@@ -813,6 +833,7 @@ async function loadSessionDiscoveredModels(
   agent: AcpAgentCommandParam,
   reasoningProbePriorityModelIds: readonly string[],
   parameterizedModelPicker: boolean,
+  dialectId: string | undefined,
 ): Promise<AvailableModel[] | null> {
   const key = JSON.stringify({
     agent,
@@ -914,6 +935,12 @@ async function loadSessionDiscoveredModels(
     };
     return models;
   } catch (error) {
+    const failure = isAntigravityAgent(agent.command, dialectId)
+      ? antigravityRpcFailure(error)
+      : undefined;
+    if (failure !== undefined) {
+      throw antigravityLimitError(failure, error);
+    }
     process.stderr.write(
       `acp bridge: ACP-native model discovery for "${agent.command}" failed: ${
         error instanceof Error ? error.message : String(error)
@@ -1066,8 +1093,87 @@ function isAcpAuthRequiredResponse(error: unknown): boolean {
   );
 }
 
+interface AntigravityFailure {
+  title: string;
+  detail: string;
+  info: ProviderErrorInfo;
+}
+
+function classifyAntigravityFailure(
+  message: string,
+  code?: number,
+): AntigravityFailure | undefined {
+  const detail = message.replace(/^Authentication required\s*:\s*/iu, "");
+  const contextLimit = /\bcontext (?:window|length|limit|size)\b/iu.test(
+    detail,
+  );
+  const http429 =
+    code === 429 ||
+    /\b(?:HTTP(?: status)?|status(?: code)?|code)[:= ]+429\b|^429\b/iu.test(
+      detail,
+    );
+  const quotaLimit =
+    http429 ||
+    /\b(?:RESOURCE_EXHAUSTED|rate[ -]limit(?:ed|ing)?|too many requests|quota (?:has been )?(?:reached|exhausted|exceeded)|(?:exhausted|exceeded|reached) (?:your )?(?:[\w-]+ )?quota|out of (?:AI )?credits|(?:AI )?credits? (?:balance )?(?:is )?(?:too low|exhausted|insufficient)|insufficient (?:AI )?credits)\b/iu.test(
+      detail,
+    );
+  if (!contextLimit && !quotaLimit) return undefined;
+  return {
+    title: contextLimit
+      ? "Antigravity context limit"
+      : "Antigravity usage limit",
+    detail,
+    info: {
+      category: contextLimit ? "context-window-exceeded" : "rate-limit",
+      providerCode: code === undefined ? null : String(code),
+      httpStatusCode: http429 ? 429 : null,
+    },
+  };
+}
+
+function antigravityRpcFailure(error: unknown): AntigravityFailure | undefined {
+  return error instanceof AcpAgentResponseError
+    ? classifyAntigravityFailure(error.message, error.code)
+    : undefined;
+}
+
+function antigravityLimitError(
+  failure: AntigravityFailure,
+  cause: unknown,
+): Error {
+  const message = `${failure.title}: ${failure.detail}`;
+  if (failure.info.category === "rate-limit") {
+    return new BridgeRecoveryError({
+      code: BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      message,
+      recovery: { kind: "rateLimited", message, retryable: false },
+      cause,
+    });
+  }
+  return new Error(message, { cause });
+}
+
+function antigravityWarningFailure(
+  tail: string,
+): AntigravityFailure | undefined {
+  if (isAntigravityQuotaReply(tail)) {
+    return classifyAntigravityFailure(tail.trim());
+  }
+  const lines = tail.trimEnd().split(/\r?\n/u);
+  if (/^⚠\s*The stream was interrupted\.?$/u.test(lines.at(-1)?.trim() ?? "")) {
+    lines.pop();
+  }
+  const warning = lines.at(-1);
+  return warning !== undefined &&
+    /^⚠\s*(?:API error\b|(?:Individual |Model |Daily |Weekly )?quota\b|RESOURCE_EXHAUSTED\b|HTTP 429\b|(?:AI )?credits?\b)/iu.test(
+      warning,
+    )
+    ? classifyAntigravityFailure(warning)
+    : undefined;
+}
+
 function withAcpAuthRequiredRecovery(error: unknown): unknown {
-  if (error instanceof AcpAuthRequiredError) return error;
+  if (error instanceof BridgeRecoveryError) return error;
   if (
     error instanceof Error &&
     (isAcpAuthRequiredResponse(error) || isAcpAuthRequiredText(error.message))
@@ -1754,6 +1860,12 @@ async function startAgentSession(
     pendingInstructions: params.instructions,
     activePromptKind: null,
     compactionAgentMessage: "",
+    antigravityReplyTail: isAntigravityAgent(
+      params.agent.command,
+      params.dialectId,
+    )
+      ? ""
+      : undefined,
     queuedInputs: [],
     promptRequestPending: false,
     cancelRequested: false,
@@ -1861,8 +1973,17 @@ async function startAgentSession(
         loadedModels = configState?.models;
         sessionId = request.resumeProviderThreadId;
       } catch (error) {
+        if (
+          session.antigravityReplyTail !== undefined &&
+          antigravityRpcFailure(error)
+        ) {
+          throw error;
+        }
         // Resume failed, so a fresh session starts below; log why so the lost context is traceable.
-        console.error(`ACP session restore failed for ${request.resumeProviderThreadId}; starting a new session:`, error);
+        console.error(
+          `ACP session restore failed for ${request.resumeProviderThreadId}; starting a new session:`,
+          error,
+        );
         sessionId = undefined;
         session.loading = false;
         session.loadingSessionId = undefined;
@@ -1959,6 +2080,13 @@ async function startAgentSession(
     connection.kill();
     removeSession(session);
     await releaseCursorMcpApproval(session);
+    const failure =
+      session.antigravityReplyTail === undefined
+        ? undefined
+        : antigravityRpcFailure(error);
+    if (failure !== undefined) {
+      throw antigravityLimitError(failure, error);
+    }
     throw error;
   }
 }
@@ -2183,6 +2311,9 @@ function runTurn(
       let stopReason: z.infer<typeof acpStopReasonSchema>;
       session.cancelRequested = false;
       try {
+        if (session.antigravityReplyTail !== undefined) {
+          session.antigravityReplyTail = "";
+        }
         session.promptRequestPending = true;
         const prompt = buildPromptContentBlocks(session, pending.input);
         session.contextEstimate?.addPrompt(prompt);
@@ -2197,6 +2328,24 @@ function runTurn(
         }
         const result = await promptResult;
         stopReason = result.stopReason;
+        if (stopReason === "end_turn" && session.antigravityReplyTail) {
+          const failure = antigravityWarningFailure(
+            session.antigravityReplyTail,
+          );
+          if (failure !== undefined) {
+            session.promptRequestPending = false;
+            session.cancelRequested = false;
+            dropQueuedTurnInputs(
+              session,
+              "ACP turn failed before the steer was sent",
+            );
+            if (!session.stopping && !session.connection.exited) {
+              emitSessionError(session, failure.detail, failure);
+            }
+            session.activePromptKind = null;
+            return;
+          }
+        }
         for (
           let joined = session.joinedSteers.shift();
           joined !== undefined;
@@ -2213,9 +2362,15 @@ function runTurn(
         );
         session.cancelRequested = false;
         if (!session.stopping && !session.connection.exited) {
+          const failure =
+            session.antigravityReplyTail === undefined
+              ? undefined
+              : antigravityRpcFailure(error);
           emitSessionError(
             session,
-            error instanceof Error ? error.message : String(error),
+            failure?.detail ??
+              (error instanceof Error ? error.message : String(error)),
+            failure,
           );
         }
         session.activePromptKind = null;
@@ -2390,6 +2545,26 @@ function handleAgentNotification(
     return;
   }
   session.contextEstimate?.addUpdate(parsed.data.update);
+  if (
+    session.activePromptKind === "turn" &&
+    session.antigravityReplyTail !== undefined
+  ) {
+    const chunk = acpAgentMessageChunkUpdateSchema.safeParse(
+      parsed.data.update,
+    );
+    if (chunk.success) {
+      session.antigravityReplyTail = (
+        session.antigravityReplyTail +
+        (extractAcpContentText(chunk.data.content) ?? "")
+      ).slice(-4096);
+    } else if (
+      ["agent_thought_chunk", "tool_call"].includes(
+        parsed.data.update.sessionUpdate,
+      )
+    ) {
+      session.antigravityReplyTail = "";
+    }
+  }
   if (session.activePromptKind === "compaction") {
     const chunk = acpAgentMessageChunkUpdateSchema.safeParse(
       parsed.data.update,
@@ -2484,6 +2659,7 @@ async function handleModelList(
           params.agent,
           params.reasoningProbePriorityModelIds,
           params.parameterizedModelPicker,
+          dialectId,
         )
       : null;
   if (sessionDiscoveredModels) {
