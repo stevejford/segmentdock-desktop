@@ -78,6 +78,8 @@ import {
   acpJoinsSteering,
   acpPromptResultSchemaFor,
   compactionOutcomeForEndTurn,
+  isAntigravityAgent,
+  isAntigravityQuotaReply,
   resolveAcpDialect,
   type AcpDialect,
 } from "../dialect.js";
@@ -1097,16 +1099,6 @@ interface AntigravityFailure {
   info: ProviderErrorInfo;
 }
 
-function isAntigravityAgent(command: string, dialectId?: string): boolean {
-  const executable = command.split(/[\\/]/u).at(-1) ?? "";
-  return (
-    dialectId === "antigravity" ||
-    /^(?:agy|agy_acp_server|agy_cli_(?:linux|darwin|windows)_(?:x64|arm64))(?:\.exe|\.par)?$/iu.test(
-      executable,
-    )
-  );
-}
-
 function classifyAntigravityFailure(
   message: string,
   code?: number,
@@ -1164,6 +1156,9 @@ function antigravityLimitError(
 function antigravityWarningFailure(
   tail: string,
 ): AntigravityFailure | undefined {
+  if (isAntigravityQuotaReply(tail)) {
+    return classifyAntigravityFailure(tail.trim());
+  }
   const lines = tail.trimEnd().split(/\r?\n/u);
   if (/^⚠\s*The stream was interrupted\.?$/u.test(lines.at(-1)?.trim() ?? "")) {
     lines.pop();

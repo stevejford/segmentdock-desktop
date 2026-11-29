@@ -1740,6 +1740,15 @@ describe("acp bridge", () => {
       "failed",
     ],
     ["⚠ Individual quota reached. Resets in 2h.", "failed"],
+    ["Third-party quota reached. Resets in 1h 20m.", "failed"],
+    [
+      "⚠ Individual quota reached. Please upgrade your subscription to increase your limits.\nResets in 143h57m55s.",
+      "failed",
+    ],
+    [
+      "Individual quota reached. Resets in 2m. Then the tests passed.",
+      "completed",
+    ],
     ['Docs: "⚠ Individual quota reached."', "completed"],
     [
       "⚠ Individual quota reached.\nThis is an example of the warning.",
@@ -2649,6 +2658,32 @@ describe("acp bridge", () => {
     expect(loggedPrompts(promptLog)).toEqual(["/compact"]);
     expect(agentMessageTexts()).not.toContain("echo:/compact");
   });
+
+  it.each([
+    ["", "completed", 1, 0],
+    ["No prior history to compact.", "completed", 0, 1],
+    ["Third-party quota reached. Resets in 45m.", "failed", 0, 0],
+    ["Previous context was not compacted.", "failed", 0, 0],
+  ])(
+    "reports the Antigravity compaction outcome for %j",
+    async (reply, status, compacted, warnings) => {
+      const { providerThreadId } = await startThread({
+        dialectId: "antigravity",
+        envVars: { FAKE_ACP_COMPACT_AGENT_MESSAGE: reply },
+      });
+      const id = sendTurnRequest("turn/start", providerThreadId, {
+        input: compactCommandInput(),
+      });
+      expect((await waitForResponse(id)).error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({ status });
+      expect(threadEventsOfType("thread/compacted")).toHaveLength(compacted);
+      expect(
+        threadEventsOfType("provider/warning").filter(
+          (event) => event.category === "compaction-skipped",
+        ),
+      ).toHaveLength(warnings);
+    },
+  );
 
   it("fails the compaction turn legibly when the agent rejects the request", async () => {
     const { providerThreadId } = await startThread({
