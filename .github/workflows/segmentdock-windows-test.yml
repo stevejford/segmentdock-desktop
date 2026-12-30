@@ -33,10 +33,10 @@ jobs:
         run: pnpm exec turbo run build --filter=bb-app --filter=@cloudroom/desktop --concurrency=2 --output-logs=errors-only
       - name: Package Windows installer
         working-directory: gui/apps/desktop
-        run: node scripts/run-electron-builder.mjs --win nsis --x64 --publish never
+        run: node scripts/run-electron-builder.mjs --win zip --x64 --publish never
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: SegmentDock-windows-x64
-          path: gui/apps/desktop/release.noindex/*.exe
+          path: gui/apps/desktop/release.noindex/*.zip
           if-no-files-found: error
           retention-days: 7

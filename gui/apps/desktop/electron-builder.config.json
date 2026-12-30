@@ -134,7 +134,7 @@
     "icon": "assets/icon.png",
     "target": [
       {
-        "target": "nsis",
+        "target": "zip",
         "arch": [
           "x64"
         ]
