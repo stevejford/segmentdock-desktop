@@ -360,7 +360,7 @@ async function main() {
   } else {
     logSigningPlan(signingPlan);
   }
-  if (!electronBuilderArgs.includes("--linux") && !electronBuilderArgs.includes("--prepackaged")) {
+  if (!electronBuilderArgs.includes("--linux") && !electronBuilderArgs.includes("--win") && !electronBuilderArgs.includes("--prepackaged")) {
     await prepareRuntimes(electronBuilderArgs.includes("--universal") || (electronBuilderArgs.includes("--x64") && electronBuilderArgs.includes("--arm64")) ? "universal" : electronBuilderArgs.includes("--x64") ? "x64" : electronBuilderArgs.includes("--arm64") ? "arm64" : process.arch);
   }
   await mkdir(dirname(generatedConfigPath), { recursive: true });

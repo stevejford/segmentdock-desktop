@@ -7,7 +7,10 @@
   },
   "afterPack": "scripts/prepare-native-modules.cjs",
   "asar": true,
-  "asarUnpack": ["dist/bb-app-bridge.mjs", "node_modules/**"],
+  "asarUnpack": [
+    "dist/bb-app-bridge.mjs",
+    "node_modules/**"
+  ],
   "directories": {
     "buildResources": "assets",
     "output": "release.noindex"
@@ -19,18 +22,29 @@
     {
       "from": "node_modules/bb-app/server/dist/app-scaffold-template",
       "to": "node_modules/bb-app/server/dist/app-scaffold-template",
-      "filter": ["**/*"]
+      "filter": [
+        "**/*"
+      ]
     },
     {
       "from": "node_modules/bb-app/node_modules/npm/node_modules",
       "to": "node_modules/npm/node_modules",
-      "filter": ["**/*"]
+      "filter": [
+        "**/*"
+      ]
     },
     "package.json",
     "!**/*.map"
   ],
   "publish": null,
-  "protocols": [{ "name": "SegmentDock", "schemes": ["cloudroom"] }],
+  "protocols": [
+    {
+      "name": "SegmentDock",
+      "schemes": [
+        "cloudroom"
+      ]
+    }
+  ],
   "mac": {
     "category": "public.app-category.developer-tools",
     "minimumSystemVersion": "13.0.0",
@@ -42,7 +56,9 @@
     "identity": null,
     "notarize": false,
     "extendInfo": {
-      "CFBundleAlternateNames": ["Room"],
+      "CFBundleAlternateNames": [
+        "Room"
+      ],
       "NSDesktopFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on.",
       "NSDocumentsFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on.",
       "NSDownloadsFolderUsageDescription": "SegmentDock agents read and write files you ask them to work on."
@@ -51,19 +67,33 @@
       {
         "from": ".bundled-runtimes/python",
         "to": "app.asar.unpacked/node_modules/bb-app/server/dist/assets/python",
-        "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
       },
-      { "from": ".bundled-runtimes/git", "to": "git" },
-      { "from": "../../LICENSE", "to": "LICENSE.cloudroom.txt" }
+      {
+        "from": ".bundled-runtimes/git",
+        "to": "git"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE.cloudroom.txt"
+      }
     ],
     "target": [
       {
         "target": "dmg",
-        "arch": ["arm64"]
+        "arch": [
+          "arm64"
+        ]
       },
       {
         "target": "zip",
-        "arch": ["arm64"]
+        "arch": [
+          "arm64"
+        ]
       }
     ]
   },
@@ -72,16 +102,48 @@
     "executableName": "gui-cloudroom",
     "icon": "assets/icon.png",
     "syncDesktopName": true,
-    "target": [{ "target": "AppImage", "arch": ["x64"] }]
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": [
+          "x64"
+        ]
+      }
+    ]
   },
   "dmg": {
     "sign": false,
     "title": "SegmentDock",
     "iconSize": 120,
     "contents": [
-      { "x": 180, "y": 190, "type": "file" },
-      { "x": 480, "y": 190, "type": "link", "path": "/Applications" }
+      {
+        "x": 180,
+        "y": 190,
+        "type": "file"
+      },
+      {
+        "x": 480,
+        "y": 190,
+        "type": "link",
+        "path": "/Applications"
+      }
     ]
   },
-  "npmRebuild": false
+  "npmRebuild": false,
+  "win": {
+    "icon": "assets/icon.png",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true
+  }
 }
