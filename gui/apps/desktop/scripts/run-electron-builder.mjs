@@ -306,18 +306,23 @@ async function removeGeneratedConfig() {
 }
 
 async function runElectronBuilder(args, signingPlan) {
+  const windows = process.platform === "win32";
   const child = spawn(
-    electronBuilderBin,
-    ["--config", generatedConfigPath, ...args],
+    windows ? `"${electronBuilderBin}.cmd"` : electronBuilderBin,
+    windows
+      ? ["--config", `"${generatedConfigPath}"`, ...args]
+      : ["--config", generatedConfigPath, ...args],
     {
       cwd: desktopPackageRoot,
       env: createElectronBuilderEnv(signingPlan),
       stdio: "inherit",
+      shell: windows,
     },
   );
 
   const exitCode = await new Promise((resolveExitCode) => {
-    child.on("error", () => {
+    child.on("error", (error) => {
+      console.error(`electron-builder failed to start: ${error.message}`);
       resolveExitCode(1);
     });
     child.on("close", resolveExitCode);
