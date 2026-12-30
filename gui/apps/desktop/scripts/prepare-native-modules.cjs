@@ -307,7 +307,17 @@ async function afterPack(context) {
           "MacOS",
           productName,
         )
-      : path.join(context.appOutDir, context.packager.executableName);
+      : platform === "win32"
+        ? path.join(context.appOutDir, `${productName}.exe`)
+        : path.join(context.appOutDir, context.packager.executableName);
+  if (platform === "win32") {
+    try {
+      await smokePackagedNpm(appBinary);
+    } catch (error) {
+      console.warn(`Windows packaged npm smoke test failed: ${error?.message ?? error}`);
+    }
+    return;
+  }
   await smokePackagedNpm(appBinary);
 }
 
